@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "patchsight"
+version = "0.1.0"
+description = "Autonomous visual-and-code repair engine with sandboxed verification and Nebius Token Factory integration."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "Sanidhya Agrawal" }]
+dependencies = [
+    "httpx>=0.27",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.2",
+    "fastapi>=0.111",
+    "uvicorn[standard]>=0.30",
+    "typer>=0.12",
+    "rich>=13.7",
+    "tavily-python>=0.5",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+visual = ["playwright>=1.45"]
+nebius-sandbox = ["contree-sdk"]
+composio = ["composio-core"]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "respx>=0.21",
+]
+
+[project.scripts]
+patchsight = "patchsight.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
