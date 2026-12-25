@@ -40,11 +40,14 @@ Last Updated: 2026-12-25
 - [x] Remediated all P1s (`4cfb7ca`) + closed `GET /api/runs` & `/api/runs/{run_id}` token auth + `button:focus-visible` + mobile `.sub-header` wrap (`c999eac`).
 - [x] 4-specialist final gate (`qa-tester-v4`, `code-auditor-v4`, `sec-auditor-v4`, `vis-auditor-v4`): **4/4 PASS (0 P0 / 0 P1)**, **`83/83` pytest passing**, GitHub Actions CI **GREEN** (`Run 51814138224`, `57s`).
 
-## Wave 5 — Devpost Media, Demo Video & Submission Kit (READY IN `D:\downloads\`)
+## Waves 5–12 — Unslopped Demo Video, Paid Gemini TTS & Submission Reference Kit (READY IN `D:\downloads\`)
 - [x] Wave 5A (`patchsight_01..04`, exact `1500x1000` 3:2 PNGs `<400 KB` in `D:\downloads\`): architecture infographic, Core-100/Stratified-30 benchmark chart, live Python repair (`16.88s`, `$0.0097`), live Node.js repair (`15.04s`, `$0.0111`); verified **4/4 PASS** (`qa/code/sec/vis-auditor-w5`).
-- [x] Wave 5B (`D:\downloads\`):
-  - `PatchSight_Demo_Video.mp4` (`1920x1080`, `30 fps`, H.264/AAC, `2:36.75 < 3:00`, `8.63 MB`, normalized `en-US-AndrewNeural` voiceover `-19.3 dB`, 2 authentic live Nebius Token Factory runs + slides)
-  - `PatchSight_YouTube_Thumbnail.png` (`1280x720` 16:9 PNG, `438 KB`)
-  - `PatchSight_Devpost_Submission_Kit.pdf` (4 pages, `167 KB`, zero `.md` in `D:\downloads\`, exact synced chapters `00:00 / 00:25 / 01:01 / 01:34 / 02:16`)
-  - Verified **4/4 PASS (0 P0 / 0 P1)** (`qa/code/sec/vis-auditor-w5b` + direct coordinator inspection).
-- [ ] Manual Final Launch (Before Mar 12, 2027 1:30 AM IST): Upload `PatchSight_Demo_Video.mp4` + thumbnail to YouTube -> submit Devpost draft (`32197-nebius-ai-builder-hackathon`) -> 1-click pin `patchsight` on `github.com/sanidhyaagrawal17`.
+- [x] Waves 6–8 Unslopped Demo Video (`D:\downloads\PatchSight_Demo_Video.mp4` + `PatchSight_Demo_Video.srt`):
+  - Upgraded voiceover to **Paid Google AI Studio `gemini-3.8-flash-tts`** (`Charon`), aligned **41** single-line burned-in + `.srt` captions via Gemini audio alignment (`gemini-3.5-flash`/`3.8-flash`).
+  - Recorded live `examples/pricing_card_overflow` Visual UI repair (`nvidia/Nemotron-3.5-Super-VL`, `27.26s`, `$0.009845`, `visual pass`) showing real populated Before & After Playwright screenshots + `styles.css` diff, paired with live Python & Node.js clips and matte `#09090B` minimalist editorial slides (`112.85s` / **1:53**, `6.81 MB`, `-19.7 dB` mean / `-4.3 dB` peak, `+faststart`, zero personal name mentions).
+  - Verified **4/4 PASS (0 P0 / 0 P1)** (`qa/code/sec/vis-auditor-w8` + direct inspection of all 7 keyframes).
+- [x] Waves 9–12 Live Rules Audit & Editorial Reference PDF (`D:\downloads\PatchSight_Devpost_Submission_Kit.pdf`, 4 A4 pages, `111.5 KB` — local copy-paste kit, NOT uploaded to Devpost):
+  - Audited live `nebiusaibuilderhackathon.devpost.com` Overview/Resources/Official Rules: verified **`Public`** YouTube requirement, removed stale `"Coding and agentic engineering"` track in favor of Partner Prizes (`Best Use of NVIDIA (Nemotron 3.5 Super VL)`, `Best Use of Tavily`), and added explicit `POST /search` + `nvidia/Nemotron-3.5-Super-VL hosted directly on Nebius Token Factory` disclosures.
+  - Rebuilt with publication-grade bordered tables, right-aligned `tabular-nums`, zero orphan wraps, zero AI-dashboard widgets, zero personal names outside `sanidhyaagrawal17`, synced `1:53` / `41 cues` / `00:00 / 00:13 / 00:35 / 00:58 / 01:18` chapters, restored `04 Judge Q&A Prep` & 6-item `SUBMISSION CHECKLIST`.
+  - Verified **4/4 PASS (0 P0 / 0 P1 / 0 P2)** (`qa/code/sec/vis-auditor-w12` + direct visual inspection).
+- [ ] Manual Final Launch (Before Mar 12, 2027 1:30 AM IST): Upload `PatchSight_Demo_Video.mp4` + thumbnail + `.srt` to YouTube as **`Public`** -> create & submit Devpost draft (`32197-nebius-ai-builder-hackathon`, pasting from PDF kit, selecting NVIDIA & Tavily partner prizes, answering live Step 4 feedback questions) -> 1-click pin `patchsight` on `github.com/sanidhyaagrawal17`.
