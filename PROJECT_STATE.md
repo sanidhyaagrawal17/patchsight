@@ -10,12 +10,12 @@ Last Updated: 2026-12-25
 
 ## Current Working Status
 - **Perks Active/Requested**: Nebius Token Factory ($29.50 balance active), Nebius Sandboxes Beta (submitted 2026-12-25), Tavily $25 credits (submitted 2026-12-25).
-- **Wave 1 (In Progress)**: `w1-core-infra` and `w1-sandbox-ws` actively scaffolding `pyproject.toml`, `.venv`, core LLM/telemetry/context/Tavily modules, path-jailed workspace, worktree branching, 3-tier sandbox, Playwright visual capture, Composio PR publisher, and unit/security tests.
+- **Wave 1 (DONE & VERIFIED)**: Commit `c5943ff` on `main` — **28/28 pytest passing in 5.03s** (`test_llm_telemetry_context.py` + `test_workspace_sandbox.py`), **0** `shell=True`/`create_subprocess_shell`/fake-fallback violations across all 11 modules in `src/patchsight/`.
 
 ## Key Entrypoints & Files
-- `C:\Users\sanid\.gemini\antigravity\scratch\patchsight\pyproject.toml` — package & `patchsight` CLI config
-- `src/patchsight/{config,models,telemetry,llm_client,context,doc_search}.py` — Wave 1A core engine
-- `src/patchsight/{workspace,sandbox,visual,composio_pr}.py` — Wave 1B workspace, sandbox & multimodal capture
+- `C:\Users\sanid\.gemini\antigravity\scratch\patchsight\pyproject.toml` — package & `patchsight` CLI config (`.venv` Python 3.11.9)
+- `src/patchsight/{config,models,telemetry,llm_client,context,doc_search}.py` — LLM client, Nebius cached-token pricing, Data Lab SFT exporter, compaction, async Tavily
+- `src/patchsight/{workspace,sandbox,visual,composio_pr}.py` — path-jailed workspace, `git worktree` branching, 3-tier sandbox, Playwright visual capture, Composio PRs
 - `PROGRESS.md` — wave-by-wave deliverable & verification tracker
 
 ## Open Bugs / Blockers
@@ -24,7 +24,7 @@ Last Updated: 2026-12-25
 - Separate hygiene pending later: de-hackathonize `D:\fixpilot-ai` and fix 4 GitHub profile items (`stratacut`/`netsage-ai` pins, `TrustDesk` README blurb, `portal-bridge` homepage).
 
 ## Next Steps
-1. Verify Wave 1 completion (`pytest` across `test_llm_telemetry_context.py` + `test_workspace_sandbox.py`) and smoke-test live `Nemotron-3.5-Super-VL` tool calling once `NEBIUS_API_KEY` is in `.env`.
-2. Execute **Wave 2**: ReAct tool-calling `agent.py` + `tools.py`, `cli.py`, `action.yml`, `server.py` + Web Trajectory UI.
+1. Execute **Wave 2**: ReAct tool-calling `agent.py` + `tools.py`, `cli.py`, `Dockerfile`, `action.yml`, `server.py` + Web Trajectory UI, plus Wave 2 verifier pass.
+2. Smoke-test live `nvidia/Nemotron-3.5-Super-VL` tool calling + multimodal vision once `NEBIUS_API_KEY` is placed in `.env`.
 3. Execute **Wave 3**: Build & mechanically verify all 100 tasks in `evals/suite_core100` (70 code + 30 visual) + SWE-bench-Lite adapter.
 4. Execute **Wave 4**: Run live 100-task Nebius evals + ablation, publish `BENCHMARK.md`, push to GitHub with green CI, and fix GitHub profile hygiene.

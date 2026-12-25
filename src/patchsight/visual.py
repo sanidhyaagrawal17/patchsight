@@ -181,7 +181,7 @@ async def capture_page_evidence(
         console_errors=console_errors,
         failed_requests=failed_requests,
         dom_metrics=dom_metrics,
-        viewport=list(viewport),
+        viewport={"width": viewport[0], "height": viewport[1]},
     )
 
 

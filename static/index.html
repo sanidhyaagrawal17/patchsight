@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PatchSight — Live Trajectory Inspector</title>
+  <link rel="stylesheet" href="/static/style.css?v=1.0" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <h1>PatchSight</h1>
+      <span class="brand-sub">Autonomous Visual &amp; Code Repair</span>
+      <span id="healthBadge" class="badge badge-neutral">checking...</span>
+    </div>
+    <div class="telemetry-bar" id="telemetryBar">
+      <span class="pill">Model: <strong id="telModel">-</strong></span>
+      <span class="pill">Tokens: <strong id="telTokens">0</strong></span>
+      <span class="pill">Cached: <strong id="telCached">0</strong></span>
+      <span class="pill">Cost: <strong id="telCost">$0.000000</strong></span>
+      <span class="pill">Duration: <strong id="telDuration">0.0s</strong></span>
+      <span id="telStatus" class="badge badge-neutral">idle</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Configuration Panel -->
+    <section class="panel config-panel">
+      <div class="panel-header">
+        <h2>Repair Configuration</h2>
+        <span class="muted">Presets fill form only</span>
+      </div>
+
+      <div class="preset-row" id="presetRow" aria-label="Demo presets"></div>
+
+      <form id="repairForm" class="form-grid" autocomplete="off">
+        <label class="field">
+          <span>Repository Path</span>
+          <input id="repoPath" name="repo_path" type="text" placeholder="./path/to/repo" required />
+        </label>
+
+        <label class="field">
+          <span>Test Command</span>
+          <input id="testCommand" name="test_command" type="text" placeholder="pytest -q" required />
+        </label>
+
+        <label class="field">
+          <span>Problem Statement</span>
+          <textarea id="problemStatement" name="problem_statement" rows="4" placeholder="Describe the bug or failing assertion..." required></textarea>
+        </label>
+
+        <label class="field">
+          <span>Preview URL <small class="muted">(optional)</small></span>
+          <input id="previewUrl" name="preview_url" type="url" placeholder="http://127.0.0.1:4173" />
+        </label>
+
+        <label class="field">
+          <span>Visual Spec <small class="muted">(optional)</small></span>
+          <textarea id="visualSpec" name="visual_spec" rows="2" placeholder="Expected layout, alignment, zero console errors..."></textarea>
+        </label>
+
+        <div class="two-col">
+          <label class="field">
+            <span>Provider</span>
+            <select id="providerSelect" name="provider">
+              <option value="nebius">Nebius Token Factory</option>
+              <option value="ollama">Ollama (Local)</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="openai_compat">OpenAI Compatible</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Model</span>
+            <select id="modelSelect" name="model">
+              <option value="nvidia/Nemotron-3.5-Super-VL">nvidia/Nemotron-3.5-Super-VL</option>
+              <option value="nvidia/Nemotron-3_5-Lightning">nvidia/Nemotron-3_5-Lightning</option>
+              <option value="deepseek-ai/DeepSeek-V4.1-Flash-1017">deepseek-ai/DeepSeek-V4.1-Flash-1017</option>
+              <option value="qwen2.5-coder:7b">ollama: qwen2.5-coder:7b</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="toggles-row">
+          <label class="toggle"><input id="enableBranching" type="checkbox" checked /> Branching (B=2)</label>
+          <label class="toggle"><input id="enableTavily" type="checkbox" checked /> Tavily</label>
+          <label class="toggle"><input id="enableVision" type="checkbox" checked /> Vision</label>
+        </div>
+
+        <div class="form-actions">
+          <button id="runBtn" type="submit" class="btn btn-primary">Run PatchSight</button>
+          <button id="stopBtn" type="button" class="btn btn-ghost" disabled>Stop</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Right Live Trajectory Inspector -->
+    <section class="panel inspector-panel">
+      <div class="panel-header">
+        <h2>Live Trajectory Inspector</h2>
+        <div id="branchTabs" class="branch-tabs"></div>
+      </div>
+
+      <div id="errorBanner" class="error-banner hidden" role="alert"></div>
+
+      <!-- Turn-by-turn Timeline -->
+      <div class="sub-panel">
+        <div class="sub-header">
+          <h3>Tool-Call Timeline</h3>
+          <span id="turnCount" class="muted">0 turns</span>
+        </div>
+        <div id="timeline" class="timeline">
+          <p class="empty-state">Select a preset or fill the form, then click Run PatchSight.</p>
+        </div>
+      </div>
+
+      <!-- Visual Evidence Panel -->
+      <div class="sub-panel">
+        <div class="sub-header">
+          <h3>Visual Evidence</h3>
+          <span id="visualVerdictBadge" class="badge badge-neutral">no capture</span>
+        </div>
+        <div id="domMetrics" class="metrics-pills"></div>
+        <div id="visualSummary" class="visual-summary muted"></div>
+        <div class="screenshots-grid">
+          <figure class="shot-card">
+            <figcaption>Before</figcaption>
+            <div id="beforeShot" class="shot-placeholder">No before screenshot</div>
+          </figure>
+          <figure class="shot-card">
+            <figcaption>After</figcaption>
+            <div id="afterShot" class="shot-placeholder">No after screenshot</div>
+          </figure>
+        </div>
+      </div>
+
+      <!-- Unified Diff Viewer -->
+      <div class="sub-panel">
+        <div class="sub-header">
+          <h3>Unified Diff</h3>
+          <div class="diff-actions">
+            <button id="copyDiffBtn" type="button" class="btn btn-small" disabled>Copy Unified Diff (.patch)</button>
+            <button id="downloadJsonBtn" type="button" class="btn btn-small" disabled>Download Report (JSON)</button>
+          </div>
+        </div>
+        <pre id="diffViewer" class="diff-viewer"><span class="muted">No patch generated yet.</span></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js?v=1.0"></script>
+</body>
+</html>

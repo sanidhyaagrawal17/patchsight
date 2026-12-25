@@ -1,0 +1,162 @@
+name: "PatchSight Autonomous Bug Repair"
+description: "Run PatchSight visual-and-code bug repair on repository test failures and publish a verified summary."
+author: "Sanidhya Agrawal"
+
+branding:
+  icon: "tool"
+  color: "green"
+
+inputs:
+  test_command:
+    description: "Verification command to execute inside the PatchSight sandbox."
+    required: true
+  problem_statement:
+    description: "Description of the bug or failing assertion."
+    required: true
+  provider:
+    description: "LLM provider (nebius, ollama, openrouter, openai_compat)."
+    required: false
+    default: "nebius"
+  model:
+    description: "Optional model ID override."
+    required: false
+    default: ""
+  preview_url:
+    description: "Optional live preview URL for visual verification."
+    required: false
+    default: ""
+  visual_spec:
+    description: "Optional expected visual specification."
+    required: false
+    default: ""
+  max_turns:
+    description: "Maximum reasoning turns per branch."
+    required: false
+    default: "12"
+  enable_branching:
+    description: "Enable parallel repair branching (B=2)."
+    required: false
+    default: "true"
+  apply_patch:
+    description: "Apply the verified winning patch to the workspace."
+    required: false
+    default: "false"
+  nebius_api_key:
+    description: "Nebius Token Factory API key."
+    required: false
+    default: ""
+  tavily_api_key:
+    description: "Optional Tavily API key for doc search."
+    required: false
+    default: ""
+  composio_api_key:
+    description: "Optional Composio API key for GitHub PR creation."
+    required: false
+    default: ""
+
+outputs:
+  verified:
+    description: "Whether PatchSight verified a passing patch (true/false)."
+    value: ${{ steps.run_patchsight.outputs.verified }}
+  patch_diff:
+    description: "Unified diff of the winning patch."
+    value: ${{ steps.run_patchsight.outputs.patch_diff }}
+  cost_usd:
+    description: "Total estimated run cost in USD."
+    value: ${{ steps.run_patchsight.outputs.cost_usd }}
+  report_path:
+    description: "Path to the emitted RepairReport JSON file."
+    value: ${{ steps.run_patchsight.outputs.report_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install PatchSight
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e "${{ github.action_path }}[visual]"
+
+    - name: Run PatchSight fix
+      id: run_patchsight
+      shell: bash
+      env:
+        NEBIUS_API_KEY: ${{ inputs.nebius_api_key }}
+        TAVILY_API_KEY: ${{ inputs.tavily_api_key }}
+        COMPOSIO_API_KEY: ${{ inputs.composio_api_key }}
+      run: |
+        REPORT_PATH="${RUNNER_TEMP}/patchsight-report.json"
+        ARGS=(
+          "."
+          --test-cmd "${{ inputs.test_command }}"
+          --problem "${{ inputs.problem_statement }}"
+          --provider "${{ inputs.provider }}"
+          --max-turns "${{ inputs.max_turns }}"
+          --json-out "${REPORT_PATH}"
+        )
+
+        if [ -n "${{ inputs.model }}" ]; then
+          ARGS+=(--model "${{ inputs.model }}")
+        fi
+        if [ -n "${{ inputs.preview_url }}" ]; then
+          ARGS+=(--preview-url "${{ inputs.preview_url }}")
+        fi
+        if [ -n "${{ inputs.visual_spec }}" ]; then
+          ARGS+=(--visual-spec "${{ inputs.visual_spec }}")
+        fi
+        if [ "${{ inputs.enable_branching }}" = "true" ]; then
+          ARGS+=(--branching)
+        else
+          ARGS+=(--no-branching)
+        fi
+        if [ "${{ inputs.apply_patch }}" = "true" ]; then
+          ARGS+=(--apply)
+        fi
+
+        set +e
+        patchsight fix "${ARGS[@]}"
+        FIX_EXIT=$?
+        set -e
+
+        python - <<'PY'
+        import json, os
+        from pathlib import Path
+
+        report_path = Path(os.environ["RUNNER_TEMP"]) / "patchsight-report.json"
+        data = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else {}
+        verified = str(bool(data.get("verified", False))).lower()
+        cost_usd = str(data.get("total_usage", {}).get("cost_usd", 0.0))
+        patch_diff = data.get("patch_diff", "")
+
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"verified={verified}\n")
+            fh.write(f"cost_usd={cost_usd}\n")
+            fh.write(f"report_path={report_path}\n")
+            fh.write("patch_diff<<EOF\n")
+            fh.write(f"{patch_diff}\n")
+            fh.write("EOF\n")
+
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            lines = [
+                "## PatchSight Verification Summary",
+                f"- **Verified:** `{verified}`",
+                f"- **Status:** `{data.get('status', 'unknown')}`",
+                f"- **Model:** `{data.get('model', '-')}`",
+                f"- **Cost (USD):** `${cost_usd}`",
+                f"- **Duration (ms):** `{data.get('total_duration_ms', 0)}`",
+            ]
+            if data.get("summary"):
+                lines.append(f"\n### Summary\n{data['summary']}")
+            if patch_diff.strip():
+                lines.append(f"\n### Unified Diff\n```diff\n{patch_diff.strip()}\n```")
+            with open(summary_path, "a", encoding="utf-8") as sf:
+                sf.write("\n".join(lines) + "\n")
+        PY
+
+        exit ${FIX_EXIT}

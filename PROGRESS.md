@@ -8,10 +8,10 @@ Last Updated: 2026-12-25
 - [ ] Mint `NEBIUS_API_KEY` at `https://tokenfactory.nebius.com/project/api-keys` and add to `.env`
 - [ ] Optional: Claim $100 LangSmith credit / $1 Nebius Agentic AI Builder cert later
 
-## Wave 1 — Core Infrastructure & Hardened Sandbox (In Flight)
-- [ ] `w1-core-infra`: `pyproject.toml`, `.venv`, `config.py`, `models.py`, `telemetry.py`, `llm_client.py`, `context.py`, `doc_search.py`, `tests/test_llm_telemetry_context.py`
-- [x] `w1-sandbox-ws`: `workspace.py`, `sandbox.py`, `visual.py`, `composio_pr.py`, `tests/test_workspace_sandbox.py` (written & `py_compile` passed)
-- [ ] Wave 1 Verifier pass: all unit & security tests passing (`pytest -v`)
+## Wave 1 — Core Infrastructure & Hardened Sandbox (DONE — Commit `c5943ff`)
+- [x] `w1-core-infra`: `pyproject.toml`, `.venv`, `config.py`, `models.py`, `telemetry.py`, `llm_client.py`, `context.py`, `doc_search.py`, `tests/test_llm_telemetry_context.py`
+- [x] `w1-sandbox-ws`: `workspace.py`, `sandbox.py`, `visual.py`, `composio_pr.py`, `tests/test_workspace_sandbox.py`
+- [x] Wave 1 Verifier pass: **28/28 tests passing (`5.03s`)**, 0 security/honesty violations, committed on `main` (`c5943ff`)
 
 ## Wave 2 — Agent Loop, CLI, GitHub Action & Web UI (Queued)
 - [ ] `src/patchsight/tools.py` & `src/patchsight/agent.py` (ReAct tool loop + fail-closed `finish` + visual check + optional `B=2` worktree rollback)
