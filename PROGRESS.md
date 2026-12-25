@@ -28,8 +28,14 @@ Last Updated: 2026-12-25
 - [x] `w3-vis-30`: 30 real headless Chromium Playwright visual/UI tasks across 3 web apps (`web_dashboard`, `web_pricing`, `web_forms_modal`)
 - [x] Wave 3 Independent Mechanical Gate (`w3-verifier`): **100/100 baseline FAIL, 100/100 golden PASS**, `0` leaked temp dirs, **68/68 pytest passing**, committed on `main` (`7f076a8`)
 
-## Wave 4 — Live Nebius Evals, Report, CI & Portfolio Hygiene (Pre-Staged, Ready to Launch)
-- [ ] Run live 100-task sweep (`branching_vl_tavily` on `nvidia/Nemotron-3.5-Super-VL`, resumable JSONL + SFT JSONL + SWE-bench-Lite JSONL)
-- [ ] Run 30-task stratified ablation (`oneshot` vs `linear` vs `branching_vl_tavily` + cross-model `Nemotron-3_5-Lightning` & `DeepSeek-V4.1-Flash-1017`; est. ~$1.50–$2.70 total of $29.50 balance)
-- [ ] Publish honest `BENCHMARK.md`, clean `README.md`, green `.github/workflows/ci.yml` (Python 3.11 + Node 20 + Playwright), push `sanidhyaagrawal17/patchsight`
-- [ ] Clean up `D:\fixpilot-ai` (strip old Oct 2026 hackathon banners) + fix 4 GitHub profile hygiene items (`stratacut`/`netsage-ai` pins, `TrustDesk` README blurb, `portal-bridge` homepage)
+## Wave 4 — Live Nebius Evals, v0.2 Optimization, CI & Portfolio Hygiene (DONE — `8beeb7d`)
+- [x] `w4-eval-infra`: Upgraded `evals/runner.py` (`concurrency`, lock-safe SFT export, `task_ids`) & ran Wave 4A v0.1 live suite (`$1.78`, Core-100 `70/100`, stratified 30-task `oneshot` `0/30` / `linear` `25/30` / Lightning `21/30` / DeepSeek `20/30`)
+- [x] `w4-failure-diag` + `w4-v2-opt`: Diagnosed `23/30` `budget_exhausted` failures (`64k` shared token cap + repeated base64 PNGs); shipped v0.2 (`max_tokens_budget=200000`, `strip_old_images`, calibrated VLM gate) & ran live Core-100 v0.2 (`$2.14`): **87/100 (+17.0 pp, 17 fixed / 0 regressed)** — `40/40 Py`, `28/30 JS`, `19/30 Visual`, stratified 30-task **`28/30 (93.3%)`** vs Lightning `21/30 ($0.0027/task)` vs DeepSeek `19/30 (77.2% cached)`; exported `87` SFT trajectories & `100` SWE-bench-Lite predictions
+- [x] `w4-examples-ci` + `w4-docs-bench`: Created 3 runnable `examples/` demos matching `/api/demos` (+ `WorktreeBranchManager` subdirectory isolation fix), `.github/workflows/ci.yml`, raw-JSONL-backed `BENCHMARK.md`, and production `README.md`
+- [x] `w4-verifier-ship`: Pre-ship security/hygiene audit (`0` secrets across 239 files, `75/75` pytest), created public `https://github.com/sanidhyaagrawal17/patchsight`, fixed 3 Ubuntu CI nuances, verified **GitHub Actions CI GREEN** (Run `51811354503`), added PatchSight to `sanidhyaagrawal17/sanidhyaagrawal17` Profile README (`3267d5b`)
+- [x] `w4-portfolio-hygiene`: De-hackathonized `D:\fixpilot-ai` (`227a832`), set `portal-bridge` live AWS API GW homepage, fixed `TrustDesk` & `netpass-gateway` entries in Profile README (`2d7ff64`)
+
+## Wave 5 — Devpost Media & Final Submission (Next)
+- [ ] Capture 3–4 clean Web UI screenshots (3:2 ratio) for Devpost gallery
+- [ ] Record ≤3-minute YouTube demo video with audio walkthrough
+- [ ] Fill Devpost submission form & 1-click pin `patchsight` on `github.com/sanidhyaagrawal17`
