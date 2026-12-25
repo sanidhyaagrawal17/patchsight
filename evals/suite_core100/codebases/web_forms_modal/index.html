@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Workspace Settings &amp; Modal Forms</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles/forms.css">
+  <link rel="stylesheet" href="styles/modal.css">
+</head>
+<body>
+  <main class="container">
+    <header class="page-header">
+      <h1>Workspace Settings</h1>
+      <button type="button" id="open-modal-btn" class="btn primary">Invite Member</button>
+    </header>
+
+    <section class="card">
+      <form id="settings-form" novalidate>
+        <div class="form-grid" id="form-grid">
+          <div class="field">
+            <label for="first-name">First Name</label>
+            <input id="first-name" type="text" placeholder="Ada">
+          </div>
+          <div class="field">
+            <label for="last-name">Last Name</label>
+            <input id="last-name" type="text" placeholder="Lovelace">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="work-email">Work Email</label>
+          <input id="work-email" type="email" placeholder="ada@example.org">
+        </div>
+
+        <div class="field dropdown-section" id="dropdown-card">
+          <label for="role-dropdown-btn">Default Role</label>
+          <div class="dropdown-wrap">
+            <button type="button" id="role-dropdown-btn" class="dropdown-btn" aria-expanded="false">Editor ▾</button>
+            <ul id="role-dropdown-menu" class="dropdown-menu" role="listbox">
+              <li role="option" data-role="Admin">Admin</li>
+              <li role="option" data-role="Editor">Editor</li>
+              <li role="option" data-role="Viewer">Viewer</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="field checkbox-row">
+          <label class="custom-check-label" for="terms-check">
+            <input id="terms-check" type="checkbox" class="custom-check-input">
+            <span class="custom-check-box" id="custom-check-box" aria-hidden="true"></span>
+            <span>I accept the workspace security policy</span>
+          </label>
+        </div>
+
+        <div class="field last-field" id="last-field">
+          <label for="webhook-url">Notification Webhook URL</label>
+          <input id="webhook-url" type="url" placeholder="https://hooks.internal/alerts">
+        </div>
+
+        <div id="validation-banner" class="validation-banner" role="alert">Please enter a valid work email before saving.</div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="sticky-footer" id="sticky-footer">
+    <span class="footer-note">Changes apply to all workspace members.</span>
+    <button type="button" id="save-settings-btn" class="btn primary" disabled>Save Settings</button>
+  </footer>
+
+  <div id="toast" class="toast" role="status">Settings saved successfully for production workspace!</div>
+
+  <div id="modal-backdrop" class="modal-backdrop open" aria-hidden="false"></div>
+  <div id="invite-modal" class="modal-dialog open" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-header">
+      <h2 id="modal-title">Invite Team Member</h2>
+      <button type="button" id="modal-close-btn" class="modal-close" aria-label="Close modal">×</button>
+    </div>
+    <div class="modal-body">
+      <label for="invite-email">Colleague Email</label>
+      <input id="invite-email" type="email" placeholder="teammate@example.org">
+    </div>
+    <div class="modal-footer">
+      <button type="button" id="modal-submit-btn" class="btn primary">Send Invite</button>
+    </div>
+  </div>
+
+  <script src="scripts/form.js"></script>
+</body>
+</html>

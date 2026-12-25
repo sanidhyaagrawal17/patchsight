@@ -1,0 +1,195 @@
+.promo-badge {
+  display: inline-block;
+  background: #e0f2fe;
+  color: #0369a1;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.billing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.toggle-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: #334155;
+}
+
+.toggle-btn {
+  width: 48px;
+  height: 26px;
+  border-radius: 999px;
+  border: none;
+  background: #0284c7;
+  padding: 3px;
+  cursor: pointer;
+  position: relative;
+}
+
+.toggle-knob {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.15s ease;
+}
+
+.toggle-btn[data-cycle="annual"] .toggle-knob {
+  transform: translateX(22px);
+}
+
+.plan-card {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  min-height: 390px;
+  z-index: 1;
+}
+
+.plan-card.featured {
+  border: 2px solid #0284c7;
+  box-shadow: 0 10px 25px rgba(2, 132, 199, 0.12);
+  padding-top: 24px;
+}
+
+.ribbon-wrap {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.popular-ribbon {
+  display: inline-block;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 3px 10px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+
+.card-top {
+  flex: 1 1 auto;
+}
+
+.plan-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.plan-desc {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: #475569;
+}
+
+.price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-bottom: 18px;
+}
+
+.price {
+  font-size: 34px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.period {
+  font-size: 14px;
+  color: #64748b;
+}
+
+.features {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+  color: #334155;
+}
+
+.tooltip-host {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.info-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid #94a3b8;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.info-tooltip {
+  display: none;
+  position: absolute;
+  left: 110%;
+  top: -8px;
+  width: 210px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+  z-index: 100;
+}
+
+.plan-card:has(.info-tooltip.visible) {
+  z-index: 50;
+}
+
+.info-tooltip.visible {
+  display: block;
+}
+
+.cta-btn {
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid #cbd5e1;
+  margin-top: auto;
+}
+
+.cta-btn.primary {
+  background: #0284c7;
+  color: #ffffff;
+  border-color: #0284c7;
+}
+
+.cta-btn.secondary {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+#cta-enterprise {
+  opacity: 1;
+}

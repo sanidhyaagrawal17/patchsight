@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PulseOps Telemetry Dashboard</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles/layout.css">
+  <link rel="stylesheet" href="styles/components.css">
+</head>
+<body class="dark-theme">
+  <div class="app-shell" id="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <img id="brand-logo" src="assets/logo.svg" alt="PulseOps Logo" width="28" height="28">
+        <span class="brand-text">PulseOps</span>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="#overview" class="nav-item active">Overview</a>
+        <a href="#services" class="nav-item">Services</a>
+        <a href="#logs" class="nav-item">Live Logs</a>
+        <a href="#alerts" class="nav-item">Alerts</a>
+      </nav>
+    </aside>
+
+    <div class="main-area" id="main-area">
+      <header class="topbar" id="topbar">
+        <div class="topbar-left">
+          <button type="button" id="sidebar-toggle" class="icon-btn" aria-label="Toggle sidebar">☰</button>
+          <h1 class="page-title">Service Overview</h1>
+        </div>
+        <div class="topbar-right">
+          <span class="env-badge" id="env-badge">Production · us-east-1 · Healthy Cluster</span>
+        </div>
+      </header>
+
+      <main class="main-content" id="main-content">
+        <section class="kpi-grid" id="kpi-section" aria-label="Key metrics">
+          <article class="kpi-card" id="kpi-card-1">
+            <div class="kpi-label">Active Requests</div>
+            <div class="kpi-value">14,280</div>
+            <div class="kpi-delta positive">+6.4% vs last hour</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">P99 Latency</div>
+            <div class="kpi-value">118 ms</div>
+            <div class="kpi-delta positive">-12 ms improved</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">Error Rate</div>
+            <div class="kpi-value">0.14%</div>
+            <div class="kpi-delta">SLO target 0.50%</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">Healthy Nodes</div>
+            <div class="kpi-value">32 / 32</div>
+            <div class="kpi-delta positive">All regions green</div>
+          </article>
+        </section>
+
+        <section class="card chart-card" id="chart-card">
+          <h2 class="card-title">Throughput (req/s)</h2>
+          <div class="chart-wrapper">
+            <svg id="throughput-chart" class="chart-svg" viewBox="0 0 600 180" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Throughput trend chart">
+              <rect x="0" y="0" width="600" height="180" fill="#1f1f24" rx="8"></rect>
+              <line x1="40" y1="140" x2="570" y2="140" stroke="#3f3f46" stroke-width="1"></line>
+              <line x1="40" y1="90" x2="570" y2="90" stroke="#2f2f37" stroke-width="1"></line>
+              <line x1="40" y1="40" x2="570" y2="40" stroke="#2f2f37" stroke-width="1"></line>
+              <polyline fill="none" stroke="#38bdf8" stroke-width="3" points="40,120 120,105 200,82 280,96 360,55 440,68 520,42 570,50"></polyline>
+              <circle cx="360" cy="55" r="4" fill="#38bdf8"></circle>
+              <circle cx="520" cy="42" r="4" fill="#38bdf8"></circle>
+            </svg>
+          </div>
+        </section>
+
+        <section class="card table-card" id="services">
+          <div class="card-header">
+            <h2 class="card-title">Services</h2>
+            <div class="filter-bar">
+              <button type="button" id="status-filter" class="filter-btn" data-filter="all">Filter: All</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Service</th>
+                  <th>Region</th>
+                  <th>Status</th>
+                  <th>Latency</th>
+                  <th class="action-col">Action</th>
+                </tr>
+              </thead>
+              <tbody id="services-tbody">
+                <tr data-status="healthy">
+                  <td>api-gateway</td>
+                  <td>us-east-1</td>
+                  <td><span class="status-pill ok">Healthy</span></td>
+                  <td>42 ms</td>
+                  <td class="action-col"><button type="button" class="row-action-btn">Inspect</button></td>
+                </tr>
+                <tr data-status="degraded">
+                  <td>billing-worker</td>
+                  <td>eu-west-1</td>
+                  <td><span class="status-pill warn">Degraded</span></td>
+                  <td>210 ms</td>
+                  <td class="action-col"><button type="button" class="row-action-btn">Inspect</button></td>
+                </tr>
+                <tr data-status="healthy">
+                  <td>auth-service</td>
+                  <td>us-east-1</td>
+                  <td><span class="status-pill ok">Healthy</span></td>
+                  <td>28 ms</td>
+                  <td class="action-col"><button type="button" class="row-action-btn">Inspect</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card log-card" id="logs">
+          <h2 class="card-title">Recent Log Line</h2>
+          <pre class="log-pre" id="log-pre">2026-12-25T14:00:01Z INFO [api-gateway] request_id=req_019f8a7c6b5d4e3f2a1b0c9d8e7f6a5b upstream=https://internal.cluster.local/v2/telemetry/ingest?batch=true&amp;compression=gzip&amp;region=us-east-1&amp;trace_id=4bf92f3577b34da6a3ce929d0e0e4736 status=200 duration_ms=42 payload_bytes=184920</pre>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script src="scripts/dashboard.js"></script>
+</body>
+</html>

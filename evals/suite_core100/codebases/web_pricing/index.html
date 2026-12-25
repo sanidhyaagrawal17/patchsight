@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CloudLedger Pricing</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles/grid.css">
+  <link rel="stylesheet" href="styles/cards.css">
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <span class="promo-badge" id="promo-badge">Save 20% with annual billing</span>
+      <h1>Simple, predictable pricing</h1>
+      <p class="subtitle">Choose the plan that scales with your engineering team.</p>
+      <div class="billing-toggle">
+        <span class="toggle-label">Monthly</span>
+        <button type="button" id="billing-toggle" class="toggle-btn" role="switch" aria-checked="false" data-cycle="monthly">
+          <span class="toggle-knob"></span>
+        </button>
+        <span class="toggle-label">Annual</span>
+      </div>
+    </header>
+
+    <section class="pricing-grid" id="pricing-grid">
+      <article class="plan-card" id="card-starter">
+        <div class="card-top">
+          <h2 class="plan-title">Starter</h2>
+          <p class="plan-desc">For small teams shipping their first service.</p>
+          <div class="price-row">
+            <span class="price" id="price-starter" data-monthly="$29" data-annual="$24">$29</span>
+            <span class="period">/mo</span>
+          </div>
+          <ul class="features">
+            <li>Up to 5 team members</li>
+            <li>100k telemetry events</li>
+            <li class="tooltip-host">
+              <span>Standard retention</span>
+              <button type="button" id="info-trigger" class="info-btn" aria-label="Retention details">?</button>
+              <div class="info-tooltip" id="info-tooltip" role="tooltip">Includes 30 days of searchable logs and metrics.</div>
+            </li>
+          </ul>
+        </div>
+        <button type="button" id="cta-starter" class="cta-btn secondary">Start Free Trial</button>
+      </article>
+
+      <article class="plan-card featured" id="card-pro">
+        <div class="ribbon-wrap">
+          <span class="popular-ribbon" id="popular-ribbon">Popular</span>
+        </div>
+        <div class="card-top">
+          <h2 class="plan-title" id="pro-title">Pro</h2>
+          <p class="plan-desc">For growing teams needing fast alerts and SLA insights.</p>
+          <div class="price-row">
+            <span class="price" id="price-pro" data-monthly="$99" data-annual="$79">$99</span>
+            <span class="period">/mo</span>
+          </div>
+          <ul class="features">
+            <li>Up to 25 team members</li>
+            <li>2M telemetry events</li>
+            <li>90-day retention</li>
+            <li>PagerDuty &amp; Slack alerts</li>
+            <li>Priority email support</li>
+          </ul>
+        </div>
+        <button type="button" id="cta-pro" class="cta-btn primary">Upgrade to Pro</button>
+      </article>
+
+      <article class="plan-card" id="card-enterprise">
+        <div class="card-top">
+          <h2 class="plan-title">Enterprise</h2>
+          <p class="plan-desc">Custom limits, SSO, and dedicated support engineers.</p>
+          <div class="price-row">
+            <span class="price" id="price-enterprise" data-monthly="$299" data-annual="$239">$299</span>
+            <span class="period">/mo</span>
+          </div>
+          <ul class="features">
+            <li>Unlimited team members</li>
+            <li>Custom event quotas</li>
+            <li>365-day audit archive</li>
+            <li>SAML SSO &amp; SCIM</li>
+          </ul>
+        </div>
+        <button type="button" id="cta-enterprise" class="cta-btn secondary">Contact Sales</button>
+      </article>
+    </section>
+
+    <section class="compare-section">
+      <h2>Feature Comparison</h2>
+      <div class="compare-wrap" id="compare-wrap">
+        <table class="compare-table" id="compare-table">
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>Starter</th>
+              <th>Pro</th>
+              <th>Enterprise</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Log Retention</td>
+              <td>30 days</td>
+              <td>90 days</td>
+              <td>365 days</td>
+            </tr>
+            <tr>
+              <td>API Rate Limit</td>
+              <td>100 req/s</td>
+              <td>1,000 req/s</td>
+              <td>Unlimited</td>
+            </tr>
+            <tr>
+              <td>SAML SSO</td>
+              <td>—</td>
+              <td>Add-on</td>
+              <td>Included</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="faq-section">
+      <h2>Frequently Asked Questions</h2>
+      <div class="faq-item">
+        <button type="button" id="faq-btn-1" class="faq-trigger" aria-expanded="false">Can I switch billing cycles anytime?</button>
+        <div id="faq-panel-1" class="faq-panel">
+          <p>Yes, upgrades and billing cycle switches take effect immediately with prorated credits applied to your next invoice.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="scripts/billing.js"></script>
+</body>
+</html>
