@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PatchSight — Live Trajectory Inspector</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%2310B981'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/style.css?v=1.1" />
+  <link rel="stylesheet" href="/static/style.css?v=1.2" />
 </head>
 <body>
   <header class="topbar">
@@ -107,9 +107,9 @@
       <div class="sub-panel">
         <div class="sub-header">
           <h3>Tool-Call Timeline</h3>
-          <span id="turnCount" class="muted">0 turns</span>
+          <span id="turnCount" class="muted" aria-live="polite">0 turns</span>
         </div>
-        <div id="timeline" class="timeline">
+        <div id="timeline" class="timeline" aria-live="polite">
           <p class="empty-state">Select a preset or fill the form, then click Run PatchSight.</p>
         </div>
       </div>
@@ -148,6 +148,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=1.1"></script>
+  <script src="/static/app.js?v=1.2"></script>
 </body>
 </html>

@@ -140,14 +140,19 @@ body {
   margin: 0 auto;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1150px) and (min-width: 901px) {
+  .workspace {
+    grid-template-columns: 320px 1fr;
+  }
+}
+
+@media (max-width: 900px) {
   .workspace {
     grid-template-columns: 1fr;
   }
 }
 
-.workspace > *,
-.main-grid > * {
+.workspace > * {
   min-width: 0;
 }
 
@@ -209,7 +214,7 @@ body {
 }
 
 .preset-pill.active {
-  border-color: #10B981;
+  border-color: var(--emerald);
   background: rgba(16, 185, 129, 0.14);
   color: var(--emerald);
 }
@@ -244,7 +249,6 @@ select {
   padding: 7px 9px;
   font-family: var(--font-mono);
   font-size: 12px;
-  outline: none;
 }
 
 input:focus,
@@ -253,14 +257,15 @@ select:focus {
   border-color: var(--cyan);
 }
 
-textarea {
-  resize: vertical;
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
 }
 
-.two-col {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+textarea {
+  resize: vertical;
 }
 
 .toggles-row {
@@ -476,6 +481,12 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+#domMetrics .badge {
+  white-space: normal;
+  word-break: break-word;
+  max-width: 100%;
 }
 
 .visual-summary {

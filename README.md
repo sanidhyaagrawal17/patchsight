@@ -16,7 +16,7 @@ PatchSight takes a failing repository, a test command, and a bug description (op
 
 Key capabilities:
 
-- **Parallel Branch Synthesis (`B=2`)**: Explores competing repair strategies (`minimal_fix` vs. root-cause fix) in isolated git worktrees and selects the first verified patch.
+- **Parallel Branch Synthesis (`B=2`)**: Explores competing repair strategies (`minimal_surgical` vs. `alternative_root_cause`) in isolated git worktrees and selects the first verified patch.
 - **Vision-Language Verification**: Captures `1280x720` screenshots with Playwright and evaluates layout, clipping, overflow, and console errors using `nvidia/Nemotron-3.5-Super-VL`.
 - **Live Doc Grounding**: Queries Tavily when API usage or version behavior is uncertain, reducing hallucinated fixes.
 - **3-Tier Sandboxed Execution**: Auto-selects Nebius microVM (`contree-sdk`), hardened Docker, or allowlisted local subprocess execution with stripped environment secrets.
@@ -30,8 +30,8 @@ Key capabilities:
 flowchart TD
     A["Bug Report + Repo + Test Command"] --> B["Orchestrator (PatchSightAgent)"]
     B --> C["Parallel Branching (B=2 Git Worktrees)"]
-    C --> D1["Branch 1: Minimal Fix"]
-    C --> D2["Branch 2: Root-Cause Fix"]
+    C --> D1["Branch 1: minimal_surgical"]
+    C --> D2["Branch 2: alternative_root_cause"]
     D1 --> E["ReAct Tool Loop"]
     D2 --> E
     E --> F["Nebius Token Factory<br/>(Nemotron-3.5-Super-VL / Lightning / DeepSeek-V4.1-Flash)"]
@@ -178,6 +178,7 @@ All metrics below come directly from raw JSONL logs in `evals/results/`. See **[
 
 ## Security & Hardening
 
+- **Sandbox Trust Boundaries**: `HardenedSubprocessSandbox` is intended for **trusted local repositories** only (it strips secrets and avoids shell execution, but runs on the host OS). For **untrusted code**, use `DockerSandbox` (`--network=none`) or `NebiusMicroVMSandbox`.
 - **No Shell Execution**: Commands are tokenized and executed strictly via argv lists (`create_subprocess_exec`) against an explicit executable allowlist (`python`, `python3`, `pytest`, `node`, `npm`, `npx`, `playwright`). Shell metacharacters are rejected.
 - **Secret Stripping**: Child sandbox processes receive a minimal allowlisted environment; keys and tokens matching `API_KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL`, or provider prefixes (`NEBIUS_`, `TAVILY_`, `COMPOSIO_`, `GITHUB_`, `AWS_`, `OPENAI_`) are stripped.
 - **Docker Isolation**: Container runs enforce `--network=none`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`, `--pids-limit=128`, `--memory=512m`, `--cpus=1`, and a read-only root filesystem.

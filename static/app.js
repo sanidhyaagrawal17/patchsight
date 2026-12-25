@@ -55,9 +55,22 @@
     downloadJsonBtn: document.getElementById("downloadJsonBtn"),
   };
 
+  const PROVIDER_DEFAULT_MODELS = {
+    nebius: "nvidia/Nemotron-3.5-Super-VL",
+    ollama: "qwen2.5-coder:7b",
+    openrouter: "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+    openai_compat: "nvidia/Nemotron-3.5-Super-VL",
+  };
+
   function setStatusBadge(el, label, variant) {
     el.textContent = label;
     el.className = `badge badge-${variant}`;
+  }
+
+  function syncTopbarModel() {
+    if (els.telModel && els.modelSelect) {
+      els.telModel.textContent = els.modelSelect.value || "-";
+    }
   }
 
   function ensureBranch(branchId, strategy = "") {
@@ -321,6 +334,7 @@
       b.status = b.verified ? "verified" : "failed";
       b.usage = event.usage || null;
       renderBranchTabs();
+      renderActiveBranch();
       return;
     }
     if (type === "run_completed" && event.report) {
@@ -416,6 +430,7 @@
           els.visualSpec.value = demo.visual_spec || "";
           if (demo.provider) els.providerSelect.value = demo.provider;
           if (demo.model) els.modelSelect.value = demo.model;
+          syncTopbarModel();
           els.enableBranching.checked = Boolean(demo.enable_branching);
           els.enableTavily.checked = Boolean(demo.enable_tavily);
           els.enableVision.checked = Boolean(demo.enable_vision);
@@ -489,6 +504,21 @@
       els.stopBtn.disabled = true;
     }
   }
+
+  els.providerSelect.addEventListener("change", () => {
+    const defaultModel = PROVIDER_DEFAULT_MODELS[els.providerSelect.value];
+    if (
+      defaultModel &&
+      Array.from(els.modelSelect.options).some((opt) => opt.value === defaultModel)
+    ) {
+      els.modelSelect.value = defaultModel;
+    }
+    syncTopbarModel();
+  });
+
+  els.modelSelect.addEventListener("change", () => {
+    syncTopbarModel();
+  });
 
   els.repairForm.addEventListener("submit", (e) => {
     e.preventDefault();

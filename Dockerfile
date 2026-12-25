@@ -16,7 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY pyproject.toml LICENSE ./
+COPY pyproject.toml LICENSE README.md ./
 COPY src ./src
 COPY static ./static
 
@@ -31,3 +31,4 @@ RUN useradd --create-home --shell /bin/bash patchsight \
 USER patchsight
 
 ENTRYPOINT ["patchsight"]
+CMD ["serve", "--host", "0.0.0.0", "--port", "8000"]

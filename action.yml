@@ -84,6 +84,15 @@ runs:
         python -m pip install --upgrade pip
         pip install -e "${PATCHSIGHT_ACTION_PATH}[visual]"
 
+    - name: Install Playwright Chromium
+      shell: bash
+      env:
+        INPUT_PREVIEW_URL: ${{ inputs.preview_url }}
+      run: |
+        if [ -n "$INPUT_PREVIEW_URL" ]; then
+          playwright install chromium --with-deps
+        fi
+
     - name: Run PatchSight fix
       id: run_patchsight
       shell: bash
@@ -166,7 +175,7 @@ runs:
             if data.get("summary"):
                 lines.append(f"\n### Summary\n{data['summary']}")
             if patch_diff.strip():
-                lines.append(f"\n### Unified Diff\n```diff\n{patch_diff.strip()}\n```")
+                lines.append(f"\n### Unified Diff\n````diff\n{patch_diff.strip()}\n````")
             with open(summary_path, "a", encoding="utf-8") as sf:
                 sf.write("\n".join(lines) + "\n")
         PY

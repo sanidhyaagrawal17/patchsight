@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
+import os
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
@@ -19,6 +21,8 @@ from patchsight.sandbox import create_sandbox
 
 APP_VERSION = "0.1.0"
 MAX_STORED_RUNS = 50
+SSE_QUEUE_MAXSIZE = 256
+TERMINAL_SSE_EVENTS = frozenset({"run_completed", "error"})
 ALLOWED_SCREENSHOT_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 STATIC_DIR = Path(__file__).resolve().parents[2] / "static"
 
@@ -71,6 +75,40 @@ def _sanitize_error(exc: Exception) -> str:
     first_line = str(exc).splitlines()[0] if str(exc) else ""
     msg = f"{exc.__class__.__name__}: {first_line}" if first_line else exc.__class__.__name__
     return msg[:240]
+
+
+def _require_server_token(request: Request) -> None:
+    """Require matching Bearer token when PATCHSIGHT_SERVER_TOKEN is set."""
+    expected = os.environ.get("PATCHSIGHT_SERVER_TOKEN", "").strip()
+    if not expected:
+        return
+    auth_header = request.headers.get("authorization", "")
+    scheme, _, token = auth_header.partition(" ")
+    if scheme.lower() != "bearer" or not token or not hmac.compare_digest(token, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def _safe_enqueue_event(
+    queue: asyncio.Queue[dict[str, Any] | None],
+    event: dict[str, Any] | None,
+) -> bool:
+    """Enqueue an SSE event without blocking or raising QueueFull.
+
+    Terminal events (``run_completed``, ``error``, and ``None`` sentinel)
+    evict one older queued item if the queue is full so they are delivered.
+    Non-terminal events are dropped when the queue is at capacity.
+    """
+    is_terminal = event is None or str(event.get("type", "")) in TERMINAL_SSE_EVENTS
+    if is_terminal and queue.full():
+        try:
+            queue.get_nowait()
+        except asyncio.QueueEmpty:
+            pass
+    try:
+        queue.put_nowait(event)
+        return True
+    except asyncio.QueueFull:
+        return False
 
 
 @app.middleware("http")
@@ -215,7 +253,8 @@ async def get_run(run_id: str) -> RepairReport:
 
 
 @app.post("/api/repair", response_model=RepairReport)
-async def repair(request: RepairRequest) -> RepairReport:
+async def repair(request: RepairRequest, http_request: Request) -> RepairReport:
+    _require_server_token(http_request)
     _validate_screenshot_path(request)
     settings = _build_settings(request)
     agent = app.state.agent_factory(settings, None)
@@ -225,16 +264,17 @@ async def repair(request: RepairRequest) -> RepairReport:
 
 
 @app.post("/api/repair/stream")
-async def repair_stream(request: RepairRequest) -> StreamingResponse:
+async def repair_stream(request: RepairRequest, http_request: Request) -> StreamingResponse:
+    _require_server_token(http_request)
     _validate_screenshot_path(request)
     settings = _build_settings(request)
-    queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+    queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue(maxsize=SSE_QUEUE_MAXSIZE)
 
     async def _on_event(event: dict[str, Any]) -> None:
-        await queue.put(event)
+        _safe_enqueue_event(queue, event)
 
     def _event_callback(event: dict[str, Any]) -> None:
-        queue.put_nowait(event)
+        _safe_enqueue_event(queue, event)
 
     async def _producer() -> None:
         try:
@@ -257,7 +297,7 @@ async def repair_stream(request: RepairRequest) -> StreamingResponse:
                 }
             )
         finally:
-            await queue.put(None)
+            _safe_enqueue_event(queue, None)
 
     async def _event_generator() -> AsyncIterator[str]:
         task = asyncio.create_task(_producer())

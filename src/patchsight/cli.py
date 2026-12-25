@@ -290,6 +290,14 @@ def serve(
     """Launch the PatchSight FastAPI server and Live Trajectory Inspector UI."""
     import uvicorn
 
+    loopback_hosts = {"127.0.0.1", "localhost", "::1"}
+    if host.strip().lower() not in loopback_hosts and not os.environ.get("PATCHSIGHT_SERVER_TOKEN", "").strip():
+        console.print(
+            "[bold yellow]Security warning:[/bold yellow] Binding PatchSight server to non-loopback "
+            f"host [cyan]{host}[/cyan] without [bold]PATCHSIGHT_SERVER_TOKEN[/bold] set. "
+            "Set PATCHSIGHT_SERVER_TOKEN to require Bearer authentication on repair endpoints."
+        )
+
     uvicorn.run("patchsight.server:app", host=host, port=port, reload=reload)
 
 

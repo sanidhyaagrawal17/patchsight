@@ -262,8 +262,8 @@ def test_static_frontend_assets_sanity() -> None:
     style_css = (REPO_ROOT / "static" / "style.css").read_text(encoding="utf-8")
     app_js = (REPO_ROOT / "static" / "app.js").read_text(encoding="utf-8")
 
-    assert "/static/style.css?v=1.1" in index_html
-    assert "/static/app.js?v=1.1" in index_html
+    assert "/static/style.css?v=1.2" in index_html
+    assert "/static/app.js?v=1.2" in index_html
     assert 'rel="icon" type="image/svg+xml"' in index_html
     assert "data:image/svg+xml" in index_html
     assert "#0a0a0a" in style_css.lower()

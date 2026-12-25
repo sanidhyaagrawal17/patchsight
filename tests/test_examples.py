@@ -46,6 +46,27 @@ async def test_demo_presets_fail_on_baseline_in_sandbox() -> None:
             f"stdout={result.stdout!r}, stderr={result.stderr!r})"
         )
         assert result.timed_out is False, f"Demo {demo['id']} timed out."
+        if demo["id"] == "pricing_card_overflow" or "pricing_card_overflow" in str(demo["repo_path"]):
+            combined = f"{result.stdout}\n{result.stderr}"
+            assert "favicon.ico" not in combined, (
+                f"Visual demo failed due to favicon.ico error instead of CSS layout defect: {combined}"
+            )
+            assert (
+                "CTA button clipped" in combined
+                or "Horizontal overflow detected" in combined
+            ), f"Visual demo did not fail on expected layout/overflow assertion: {combined}"
+
+
+def test_dockerfile_copies_readme_and_sets_serve_cmd() -> None:
+    dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY pyproject.toml LICENSE README.md ./" in dockerfile
+    assert 'CMD ["serve", "--host", "0.0.0.0", "--port", "8000"]' in dockerfile
+
+
+def test_ci_workflow_defines_read_only_permissions() -> None:
+    ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "permissions:" in ci_yml
+    assert "contents: read" in ci_yml
 
 
 def test_worktree_branch_manager_non_git_subdir_cleanup() -> None:
