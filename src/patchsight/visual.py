@@ -282,7 +282,12 @@ async def capture_page_evidence(
 
     try:
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
+            try:
+                browser = await p.chromium.launch(headless=True)
+            except Exception as launch_exc:
+                if "Executable doesn't exist" not in str(launch_exc):
+                    raise
+                browser = await p.chromium.launch(headless=True, channel="chrome")
             try:
                 page = await browser.new_page(
                     viewport={"width": viewport[0], "height": viewport[1]}

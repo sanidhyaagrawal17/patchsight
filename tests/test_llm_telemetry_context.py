@@ -66,7 +66,7 @@ def test_parse_text_tool_calls_xml_and_fenced() -> None:
 
 @respx.mock
 async def test_llm_client_native_tools_and_cached_usage() -> None:
-    route = respx.post("https://api.tokenfactory.eu-south1.nebius.com/v1/chat/completions").mock(
+    route = respx.post("https://api.tokenfactory.nebius.com/v1/chat/completions").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -127,7 +127,7 @@ async def test_llm_client_native_tools_and_cached_usage() -> None:
 
 @respx.mock
 async def test_llm_client_retries_on_429_then_succeeds() -> None:
-    route = respx.post("https://api.tokenfactory.eu-south1.nebius.com/v1/chat/completions").mock(
+    route = respx.post("https://api.tokenfactory.nebius.com/v1/chat/completions").mock(
         side_effect=[
             httpx.Response(429, text="rate limited"),
             httpx.Response(
@@ -151,7 +151,7 @@ async def test_llm_client_retries_on_429_then_succeeds() -> None:
 
 @respx.mock
 async def test_llm_client_fail_closed_no_fake_fallback() -> None:
-    respx.post("https://api.tokenfactory.eu-south1.nebius.com/v1/chat/completions").mock(
+    respx.post("https://api.tokenfactory.nebius.com/v1/chat/completions").mock(
         return_value=httpx.Response(401, text="invalid api key")
     )
 

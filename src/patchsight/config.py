@@ -36,7 +36,7 @@ class Settings(BaseSettings):
 
     # Nebius Token Factory
     nebius_api_key: str | None = None
-    nebius_base_url: str = "https://api.tokenfactory.eu-south1.nebius.com/v1/"
+    nebius_base_url: str = "https://api.tokenfactory.nebius.com/v1/"
     nebius_ai_project: str = ""
     nebius_primary_model: str = "nvidia/Nemotron-3.5-Super-VL"
     nebius_fast_model: str = "nvidia/Nemotron-3_5-Lightning"
