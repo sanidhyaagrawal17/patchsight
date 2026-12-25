@@ -38,6 +38,57 @@ def _total_chars(messages: list[dict[str, Any]]) -> int:
     return sum(_message_char_len(m) for m in messages)
 
 
+def strip_old_images(
+    messages: list[dict[str, Any]],
+    keep_last_n: int = 1,
+) -> list[dict[str, Any]]:
+    """Preserve text parts and keep only the most recent `keep_last_n` image_url blocks.
+
+    Any older `image_url` content parts are replaced with a concise text placeholder
+    so repeated screenshots do not accumulate multi-thousand-token base64 payloads.
+    Returns shallow-copied messages without mutating inputs.
+    """
+    image_positions: list[tuple[int, int]] = []
+    for msg_idx, msg in enumerate(messages):
+        content = msg.get("content")
+        if isinstance(content, list):
+            for part_idx, part in enumerate(content):
+                if isinstance(part, dict) and part.get("type") == "image_url":
+                    image_positions.append((msg_idx, part_idx))
+
+    keep_count = max(0, keep_last_n)
+    if len(image_positions) <= keep_count:
+        return [dict(m) for m in messages]
+
+    strip_positions = set(image_positions[: len(image_positions) - keep_count])
+    result: list[dict[str, Any]] = []
+    for msg_idx, msg in enumerate(messages):
+        content = msg.get("content")
+        if isinstance(content, list):
+            new_parts: list[Any] = []
+            changed = False
+            for part_idx, part in enumerate(content):
+                if (msg_idx, part_idx) in strip_positions:
+                    new_parts.append(
+                        {
+                            "type": "text",
+                            "text": "[prior screenshot omitted to preserve token budget]",
+                        }
+                    )
+                    changed = True
+                else:
+                    new_parts.append(part)
+            if changed:
+                copied = dict(msg)
+                copied["content"] = new_parts
+                result.append(copied)
+            else:
+                result.append(dict(msg))
+        else:
+            result.append(dict(msg))
+    return result
+
+
 def prune_conversation(
     messages: list[dict[str, Any]],
     max_messages: int = 30,
@@ -49,6 +100,7 @@ def prune_conversation(
     Stale middle `tool` outputs (such as large `read_file` dumps) are summarized first.
     If still over limits, oldest non-anchor middle messages are dropped.
     """
+    messages = strip_old_images(messages, keep_last_n=1)
     if len(messages) <= max_messages and _total_chars(messages) <= max_chars_total:
         return [dict(m) for m in messages]
 

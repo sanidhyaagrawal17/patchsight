@@ -10,7 +10,7 @@ import pytest
 import respx
 
 from patchsight.config import MODEL_PRICING_PER_1M, Settings
-from patchsight.context import compact_tool_output, prune_conversation
+from patchsight.context import compact_tool_output, prune_conversation, strip_old_images
 from patchsight.doc_search import LANGUAGE_DOMAINS, TAVILY_SEARCH_URL, AsyncTavilySearch
 from patchsight.llm_client import (
     LLMClient,
@@ -243,6 +243,45 @@ def test_prune_conversation_no_orphaned_tool_messages_and_strict_budget() -> Non
 def test_settings_nebius_ai_project_not_hardcoded() -> None:
     settings = Settings(_env_file=None)
     assert settings.nebius_ai_project == ""
+    assert settings.max_tokens_budget == 200000
+    assert settings.max_cost_usd == pytest.approx(0.50)
+
+
+def test_strip_old_images_keeps_newest_and_preserves_input() -> None:
+    img1 = {"type": "image_url", "image_url": {"url": "data:image/png;base64,OLD1"}}
+    img2 = {"type": "image_url", "image_url": {"url": "data:image/png;base64,OLD2"}}
+    img3 = {"type": "image_url", "image_url": {"url": "data:image/png;base64,NEW3"}}
+    messages: list[dict[str, object]] = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": [{"type": "text", "text": "before"}, img1]},
+        {"role": "assistant", "content": "checking"},
+        {"role": "user", "content": [{"type": "text", "text": "mid"}, img2]},
+        {"role": "user", "content": [{"type": "text", "text": "after"}, img3]},
+    ]
+
+    stripped = strip_old_images(messages, keep_last_n=1)
+
+    # Original list and nested content lists must not be mutated
+    assert messages[1]["content"][1] == img1  # type: ignore[index]
+    assert messages[3]["content"][1] == img2  # type: ignore[index]
+    assert messages[4]["content"][1] == img3  # type: ignore[index]
+
+    # Stripped copy preserves text and keeps only the newest image
+    assert stripped[1]["content"] == [
+        {"type": "text", "text": "before"},
+        {"type": "text", "text": "[prior screenshot omitted to preserve token budget]"},
+    ]
+    assert stripped[3]["content"] == [
+        {"type": "text", "text": "mid"},
+        {"type": "text", "text": "[prior screenshot omitted to preserve token budget]"},
+    ]
+    assert stripped[4]["content"] == [{"type": "text", "text": "after"}, img3]
+
+    # prune_conversation also strips old images deterministically
+    pruned = prune_conversation(messages)
+    assert pruned[1]["content"][1]["type"] == "text"  # type: ignore[index]
+    assert pruned[3]["content"][1]["type"] == "text"  # type: ignore[index]
+    assert pruned[4]["content"][1] == img3  # type: ignore[index]
 
 
 def test_trajectory_recorder_json_and_sft_jsonl(tmp_path: Path) -> None:

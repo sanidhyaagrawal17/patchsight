@@ -1,0 +1,553 @@
+{
+  "version": "v0.2",
+  "hard_budget_cap_usd": 5.0,
+  "budget_cap_triggered": false,
+  "total_spend_usd": 2.140501,
+  "stratified_30_count": 30,
+  "sft_record_count": 87,
+  "swebench_prediction_count": 100,
+  "suites": {
+    "core100_nemotron_vl_v2": {
+      "total": 100,
+      "passed": 87,
+      "pass_rate": 0.87,
+      "pass_rate_pct": 87.0,
+      "total_cost_usd": 1.777442,
+      "mean_cost_usd": 0.017774,
+      "total_prompt_tokens": 4616288,
+      "total_cached_tokens": 199456,
+      "total_completion_tokens": 489361,
+      "total_tokens": 5105649,
+      "cached_token_ratio": 0.0432,
+      "cached_token_ratio_pct": 4.32,
+      "total_duration_ms": 5154674.39,
+      "mean_duration_ms": 51546.74,
+      "mean_duration_s": 51.55,
+      "mean_turns": 9.71,
+      "mean_verified_turns": 7.67,
+      "status_counts": {
+        "failed": 13,
+        "verified": 87
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 30,
+          "passed": 28,
+          "pass_rate": 0.9333,
+          "total_cost_usd": 0.441291
+        },
+        "python_multifile": {
+          "total": 40,
+          "passed": 40,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.239497
+        },
+        "visual_ui": {
+          "total": 30,
+          "passed": 19,
+          "pass_rate": 0.6333,
+          "total_cost_usd": 1.096654
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 36,
+          "passed": 30,
+          "pass_rate": 0.8333,
+          "total_cost_usd": 0.692177
+        },
+        "hard": {
+          "total": 17,
+          "passed": 13,
+          "pass_rate": 0.7647,
+          "total_cost_usd": 0.356031
+        },
+        "medium": {
+          "total": 47,
+          "passed": 44,
+          "pass_rate": 0.9362,
+          "total_cost_usd": 0.729234
+        }
+      },
+      "failure_taxonomy_counts": {
+        "budget_exhausted": 4,
+        "max_turns_exhausted": 2,
+        "visual_verification_failed": 7
+      },
+      "modes": [
+        "branching_vl_tavily"
+      ],
+      "mode": "branching_vl_tavily",
+      "provider": "nebius",
+      "model": "nvidia/Nemotron-3.5-Super-VL",
+      "output_jsonl": "evals\\results\\core100_nemotron_vl_v2.jsonl"
+    },
+    "ablation30_v2_branching_vl_tavily_nemotron_vl_slice": {
+      "total": 30,
+      "passed": 28,
+      "pass_rate": 0.9333,
+      "pass_rate_pct": 93.33,
+      "total_cost_usd": 0.538772,
+      "mean_cost_usd": 0.017959,
+      "total_prompt_tokens": 1428788,
+      "total_cached_tokens": 78048,
+      "total_completion_tokens": 143186,
+      "total_tokens": 1571974,
+      "cached_token_ratio": 0.0546,
+      "cached_token_ratio_pct": 5.46,
+      "total_duration_ms": 1471335.53,
+      "mean_duration_ms": 49044.52,
+      "mean_duration_s": 49.04,
+      "mean_turns": 9.8,
+      "mean_verified_turns": 8.86,
+      "status_counts": {
+        "failed": 2,
+        "verified": 28
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 10,
+          "passed": 10,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.133198
+        },
+        "python_multifile": {
+          "total": 10,
+          "passed": 10,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.056093
+        },
+        "visual_ui": {
+          "total": 10,
+          "passed": 8,
+          "pass_rate": 0.8,
+          "total_cost_usd": 0.349481
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 9,
+          "passed": 9,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.169113
+        },
+        "hard": {
+          "total": 9,
+          "passed": 7,
+          "pass_rate": 0.7778,
+          "total_cost_usd": 0.18122
+        },
+        "medium": {
+          "total": 12,
+          "passed": 12,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.188439
+        }
+      },
+      "failure_taxonomy_counts": {
+        "budget_exhausted": 1,
+        "visual_verification_failed": 1
+      },
+      "modes": [
+        "branching_vl_tavily"
+      ],
+      "mode": "branching_vl_tavily",
+      "provider": "nebius",
+      "model": "nvidia/Nemotron-3.5-Super-VL",
+      "source_suite": "core100_nemotron_vl_v2"
+    },
+    "ablation30_v2_branching_lightning": {
+      "total": 30,
+      "passed": 21,
+      "pass_rate": 0.7,
+      "pass_rate_pct": 70.0,
+      "total_cost_usd": 0.082097,
+      "mean_cost_usd": 0.002737,
+      "total_prompt_tokens": 1362188,
+      "total_cached_tokens": 337456,
+      "total_completion_tokens": 43705,
+      "total_tokens": 1405893,
+      "cached_token_ratio": 0.2477,
+      "cached_token_ratio_pct": 24.77,
+      "total_duration_ms": 789368.24,
+      "mean_duration_ms": 26312.27,
+      "mean_duration_s": 26.31,
+      "mean_turns": 11.87,
+      "mean_verified_turns": 8.38,
+      "status_counts": {
+        "failed": 9,
+        "verified": 21
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 10,
+          "passed": 6,
+          "pass_rate": 0.6,
+          "total_cost_usd": 0.029862
+        },
+        "python_multifile": {
+          "total": 10,
+          "passed": 7,
+          "pass_rate": 0.7,
+          "total_cost_usd": 0.020047
+        },
+        "visual_ui": {
+          "total": 10,
+          "passed": 8,
+          "pass_rate": 0.8,
+          "total_cost_usd": 0.032188
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 9,
+          "passed": 8,
+          "pass_rate": 0.8889,
+          "total_cost_usd": 0.015039
+        },
+        "hard": {
+          "total": 9,
+          "passed": 4,
+          "pass_rate": 0.4444,
+          "total_cost_usd": 0.036549
+        },
+        "medium": {
+          "total": 12,
+          "passed": 9,
+          "pass_rate": 0.75,
+          "total_cost_usd": 0.030509
+        }
+      },
+      "failure_taxonomy_counts": {
+        "max_turns_exhausted": 5,
+        "tests_failed": 4
+      },
+      "modes": [
+        "branching"
+      ],
+      "mode": "branching",
+      "provider": "nebius",
+      "model": "nvidia/Nemotron-3_5-Lightning",
+      "output_jsonl": "evals\\results\\ablation30_v2_branching_lightning.jsonl"
+    },
+    "ablation30_v2_branching_deepseek_v41": {
+      "total": 30,
+      "passed": 19,
+      "pass_rate": 0.6333,
+      "pass_rate_pct": 63.33,
+      "total_cost_usd": 0.280962,
+      "mean_cost_usd": 0.009365,
+      "total_prompt_tokens": 1850299,
+      "total_cached_tokens": 1427584,
+      "total_completion_tokens": 121318,
+      "total_tokens": 1971617,
+      "cached_token_ratio": 0.7715,
+      "cached_token_ratio_pct": 77.15,
+      "total_duration_ms": 2339092.89,
+      "mean_duration_ms": 77969.76,
+      "mean_duration_s": 77.97,
+      "mean_turns": 13.03,
+      "mean_verified_turns": 9.0,
+      "status_counts": {
+        "failed": 11,
+        "verified": 19
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 10,
+          "passed": 5,
+          "pass_rate": 0.5,
+          "total_cost_usd": 0.110601
+        },
+        "python_multifile": {
+          "total": 10,
+          "passed": 9,
+          "pass_rate": 0.9,
+          "total_cost_usd": 0.045174
+        },
+        "visual_ui": {
+          "total": 10,
+          "passed": 5,
+          "pass_rate": 0.5,
+          "total_cost_usd": 0.125187
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 9,
+          "passed": 8,
+          "pass_rate": 0.8889,
+          "total_cost_usd": 0.047708
+        },
+        "hard": {
+          "total": 9,
+          "passed": 3,
+          "pass_rate": 0.3333,
+          "total_cost_usd": 0.122123
+        },
+        "medium": {
+          "total": 12,
+          "passed": 8,
+          "pass_rate": 0.6667,
+          "total_cost_usd": 0.11113
+        }
+      },
+      "failure_taxonomy_counts": {
+        "max_turns_exhausted": 5,
+        "tests_failed": 6
+      },
+      "modes": [
+        "branching"
+      ],
+      "mode": "branching",
+      "provider": "nebius",
+      "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "output_jsonl": "evals\\results\\ablation30_v2_branching_deepseek_v41.jsonl"
+    }
+  },
+  "v01_vs_v02_delta": {
+    "core100_nemotron_vl": {
+      "v01_total": 100,
+      "v02_total": 100,
+      "v01_passed": 70,
+      "v02_passed": 87,
+      "passed_delta": 17,
+      "v01_pass_rate_pct": 70.0,
+      "v02_pass_rate_pct": 87.0,
+      "pass_rate_pct_delta": 17.0,
+      "v01_total_cost_usd": 1.223124,
+      "v02_total_cost_usd": 1.777442,
+      "cost_usd_delta": 0.554318,
+      "v01_mean_tokens": 35445.0,
+      "v02_mean_tokens": 51056.5,
+      "v01_mean_duration_s": 33.98,
+      "v02_mean_duration_s": 51.55,
+      "v01_mean_turns": 8.03,
+      "v02_mean_turns": 9.71,
+      "by_category": {
+        "javascript_multifile": {
+          "v01_passed": 22,
+          "v02_passed": 28,
+          "passed_delta": 6,
+          "v01_pass_rate_pct": 73.33,
+          "v02_pass_rate_pct": 93.33,
+          "pass_rate_pct_delta": 20.0
+        },
+        "python_multifile": {
+          "v01_passed": 40,
+          "v02_passed": 40,
+          "passed_delta": 0,
+          "v01_pass_rate_pct": 100.0,
+          "v02_pass_rate_pct": 100.0,
+          "pass_rate_pct_delta": 0.0
+        },
+        "visual_ui": {
+          "v01_passed": 8,
+          "v02_passed": 19,
+          "passed_delta": 11,
+          "v01_pass_rate_pct": 26.67,
+          "v02_pass_rate_pct": 63.33,
+          "pass_rate_pct_delta": 36.66
+        }
+      },
+      "failure_taxonomy": {
+        "budget_exhausted": {
+          "v01": 23,
+          "v02": 4,
+          "delta": -19
+        },
+        "max_turns_exhausted": {
+          "v01": 3,
+          "v02": 2,
+          "delta": -1
+        },
+        "visual_verification_failed": {
+          "v01": 4,
+          "v02": 7,
+          "delta": 3
+        }
+      }
+    },
+    "ablation30_branching_vl_tavily_nemotron_vl_slice": {
+      "v01_total": 30,
+      "v02_total": 30,
+      "v01_passed": 20,
+      "v02_passed": 28,
+      "passed_delta": 8,
+      "v01_pass_rate_pct": 66.67,
+      "v02_pass_rate_pct": 93.33,
+      "pass_rate_pct_delta": 26.66,
+      "v01_total_cost_usd": 0.39959,
+      "v02_total_cost_usd": 0.538772,
+      "cost_usd_delta": 0.139182,
+      "v01_mean_tokens": 38380.9,
+      "v02_mean_tokens": 52399.1,
+      "v01_mean_duration_s": 32.4,
+      "v02_mean_duration_s": 49.04,
+      "v01_mean_turns": 8.43,
+      "v02_mean_turns": 9.8,
+      "by_category": {
+        "javascript_multifile": {
+          "v01_passed": 8,
+          "v02_passed": 10,
+          "passed_delta": 2,
+          "v01_pass_rate_pct": 80.0,
+          "v02_pass_rate_pct": 100.0,
+          "pass_rate_pct_delta": 20.0
+        },
+        "python_multifile": {
+          "v01_passed": 10,
+          "v02_passed": 10,
+          "passed_delta": 0,
+          "v01_pass_rate_pct": 100.0,
+          "v02_pass_rate_pct": 100.0,
+          "pass_rate_pct_delta": 0.0
+        },
+        "visual_ui": {
+          "v01_passed": 2,
+          "v02_passed": 8,
+          "passed_delta": 6,
+          "v01_pass_rate_pct": 20.0,
+          "v02_pass_rate_pct": 80.0,
+          "pass_rate_pct_delta": 60.0
+        }
+      },
+      "failure_taxonomy": {
+        "budget_exhausted": {
+          "v01": 8,
+          "v02": 1,
+          "delta": -7
+        },
+        "visual_verification_failed": {
+          "v01": 2,
+          "v02": 1,
+          "delta": -1
+        }
+      }
+    },
+    "ablation30_branching_lightning": {
+      "v01_total": 30,
+      "v02_total": 30,
+      "v01_passed": 21,
+      "v02_passed": 21,
+      "passed_delta": 0,
+      "v01_pass_rate_pct": 70.0,
+      "v02_pass_rate_pct": 70.0,
+      "pass_rate_pct_delta": 0.0,
+      "v01_total_cost_usd": 0.075728,
+      "v02_total_cost_usd": 0.082097,
+      "cost_usd_delta": 0.006369,
+      "v01_mean_tokens": 41876.8,
+      "v02_mean_tokens": 46863.1,
+      "v01_mean_duration_s": 22.75,
+      "v02_mean_duration_s": 26.31,
+      "v01_mean_turns": 11.27,
+      "v02_mean_turns": 11.87,
+      "by_category": {
+        "javascript_multifile": {
+          "v01_passed": 5,
+          "v02_passed": 6,
+          "passed_delta": 1,
+          "v01_pass_rate_pct": 50.0,
+          "v02_pass_rate_pct": 60.0,
+          "pass_rate_pct_delta": 10.0
+        },
+        "python_multifile": {
+          "v01_passed": 8,
+          "v02_passed": 7,
+          "passed_delta": -1,
+          "v01_pass_rate_pct": 80.0,
+          "v02_pass_rate_pct": 70.0,
+          "pass_rate_pct_delta": -10.0
+        },
+        "visual_ui": {
+          "v01_passed": 8,
+          "v02_passed": 8,
+          "passed_delta": 0,
+          "v01_pass_rate_pct": 80.0,
+          "v02_pass_rate_pct": 80.0,
+          "pass_rate_pct_delta": 0.0
+        }
+      },
+      "failure_taxonomy": {
+        "budget_exhausted": {
+          "v01": 7,
+          "v02": 0,
+          "delta": -7
+        },
+        "max_turns_exhausted": {
+          "v01": 1,
+          "v02": 5,
+          "delta": 4
+        },
+        "tests_failed": {
+          "v01": 1,
+          "v02": 4,
+          "delta": 3
+        }
+      }
+    },
+    "ablation30_branching_deepseek_v41": {
+      "v01_total": 30,
+      "v02_total": 30,
+      "v01_passed": 20,
+      "v02_passed": 19,
+      "passed_delta": -1,
+      "v01_pass_rate_pct": 66.67,
+      "v02_pass_rate_pct": 63.33,
+      "pass_rate_pct_delta": -3.34,
+      "v01_total_cost_usd": 0.175472,
+      "v02_total_cost_usd": 0.280962,
+      "cost_usd_delta": 0.10549,
+      "v01_mean_tokens": 46731.8,
+      "v02_mean_tokens": 65720.6,
+      "v01_mean_duration_s": 63.9,
+      "v02_mean_duration_s": 77.97,
+      "v01_mean_turns": 10.33,
+      "v02_mean_turns": 13.03,
+      "by_category": {
+        "javascript_multifile": {
+          "v01_passed": 7,
+          "v02_passed": 5,
+          "passed_delta": -2,
+          "v01_pass_rate_pct": 70.0,
+          "v02_pass_rate_pct": 50.0,
+          "pass_rate_pct_delta": -20.0
+        },
+        "python_multifile": {
+          "v01_passed": 8,
+          "v02_passed": 9,
+          "passed_delta": 1,
+          "v01_pass_rate_pct": 80.0,
+          "v02_pass_rate_pct": 90.0,
+          "pass_rate_pct_delta": 10.0
+        },
+        "visual_ui": {
+          "v01_passed": 5,
+          "v02_passed": 5,
+          "passed_delta": 0,
+          "v01_pass_rate_pct": 50.0,
+          "v02_pass_rate_pct": 50.0,
+          "pass_rate_pct_delta": 0.0
+        }
+      },
+      "failure_taxonomy": {
+        "budget_exhausted": {
+          "v01": 8,
+          "v02": 0,
+          "delta": -8
+        },
+        "max_turns_exhausted": {
+          "v01": 2,
+          "v02": 5,
+          "delta": 3
+        },
+        "tests_failed": {
+          "v01": 0,
+          "v02": 6,
+          "delta": 6
+        }
+      }
+    }
+  }
+}

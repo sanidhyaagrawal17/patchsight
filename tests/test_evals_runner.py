@@ -368,3 +368,199 @@ def test_catalog_validates_unique_ids() -> None:
     # Gracefully handles missing task modules while sibling workers finish.
     with patch("evals.suite_core100.catalog.importlib.import_module", side_effect=ModuleNotFoundError):
         assert catalog.get_all_tasks() == []
+
+
+class _PerTaskScriptedLLMClient:
+    """Thread/async-safe mock LLMClient keyed by a task counter via asyncio.Lock or call history."""
+
+    def __init__(self) -> None:
+        self._state: dict[str, int] = {}
+
+    async def chat(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        tools: list[dict[str, Any]] | None = None,
+        model: str | None = None,
+        temperature: float = 0.0,
+        allow_text_tool_fallback: bool = True,
+    ) -> LLMResponse:
+        # Derive per-conversation step from user/assistant messages length.
+        key = messages[1]["content"] if len(messages) > 1 else "default"
+        step = sum(1 for m in messages if m.get("role") == "assistant") + 1
+        _ = (key, self._state)
+        await asyncio.sleep(0.02)
+        if step == 1:
+            return LLMResponse(
+                content="Fixing calc.py",
+                tool_calls=[
+                    ParsedToolCall(
+                        id="tc1",
+                        name="edit_file",
+                        arguments={
+                            "path": "calc.py",
+                            "old_str": "return a - b",
+                            "new_str": "return a + b",
+                        },
+                        raw_arguments=json.dumps(
+                            {
+                                "path": "calc.py",
+                                "old_str": "return a - b",
+                                "new_str": "return a + b",
+                            }
+                        ),
+                    )
+                ],
+                model=model or "mock-model",
+                usage=TokenUsage(
+                    prompt_tokens=100,
+                    cached_tokens=40,
+                    completion_tokens=20,
+                    total_tokens=120,
+                    cost_usd=0.001,
+                ),
+            )
+        if step == 2:
+            return LLMResponse(
+                content="Running tests",
+                tool_calls=[
+                    ParsedToolCall(
+                        id="tc2",
+                        name="run_tests",
+                        arguments={},
+                        raw_arguments="{}",
+                    )
+                ],
+                model=model or "mock-model",
+                usage=TokenUsage(
+                    prompt_tokens=120,
+                    cached_tokens=60,
+                    completion_tokens=10,
+                    total_tokens=130,
+                    cost_usd=0.001,
+                ),
+            )
+        return LLMResponse(
+            content="Done",
+            tool_calls=[
+                ParsedToolCall(
+                    id="tc3",
+                    name="finish",
+                    arguments={"summary": "Changed subtraction to addition in calc.py"},
+                    raw_arguments=json.dumps(
+                        {"summary": "Changed subtraction to addition in calc.py"}
+                    ),
+                )
+            ],
+            model=model or "mock-model",
+            usage=TokenUsage(
+                prompt_tokens=150,
+                cached_tokens=100,
+                completion_tokens=15,
+                total_tokens=165,
+                cost_usd=0.001,
+            ),
+        )
+
+    async def aclose(self) -> None:
+        return
+
+
+def test_concurrency_and_sft_export(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    codebases = tmp_path / "codebases"
+    base_task = _make_fixture_task(codebases)
+    tasks = [
+        base_task.model_copy(
+            update={
+                "task_id": f"py-calc-{i:03d}",
+                "problem_statement": f"Fix add() for task {i}.",
+            }
+        )
+        for i in range(1, 5)
+    ]
+    monkeypatch.setattr(eval_runner, "CODEBASES_ROOT", codebases)
+
+    out_jsonl = tmp_path / "concurrent_results.jsonl"
+    sft_jsonl = tmp_path / "concurrent_sft.jsonl"
+
+    runner = eval_runner.EvalRunner(
+        mode="linear",
+        provider="nebius",
+        model="mock-model",
+        llm_client=_PerTaskScriptedLLMClient(),  # type: ignore[arg-type]
+        concurrency=3,
+        sft_output_path=sft_jsonl,
+    )
+    results = asyncio.run(runner.run_suite(tasks, out_jsonl))
+    assert len(results) == 4
+    assert {r.task_id for r in results} == {t.task_id for t in tasks}
+    assert all(r.verified for r in results)
+
+    # Verify results JSONL has 4 valid records.
+    result_lines = [ln for ln in out_jsonl.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(result_lines) == 4
+    for ln in result_lines:
+        EvalResult.model_validate_json(ln)
+
+    # Verify SFT JSONL has valid JSON objects appended without corruption.
+    assert sft_jsonl.exists()
+    sft_lines = [ln for ln in sft_jsonl.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(sft_lines) == 4
+    for ln in sft_lines:
+        rec = json.loads(ln)
+        assert isinstance(rec, dict)
+        assert "messages" in rec
+
+
+def test_run_task_catches_unexpected_exception(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    codebases = tmp_path / "codebases"
+    task = _make_fixture_task(codebases)
+    monkeypatch.setattr(eval_runner, "CODEBASES_ROOT", codebases)
+
+    def _boom(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("simulated materialize boom")
+
+    monkeypatch.setattr(eval_runner, "materialize_task", _boom)
+
+    out_jsonl = tmp_path / "err_results.jsonl"
+    runner = eval_runner.EvalRunner(
+        mode="linear",
+        provider="nebius",
+        model="mock-model",
+        concurrency=2,
+    )
+    results = asyncio.run(runner.run_suite([task], out_jsonl))
+    assert len(results) == 1
+    assert results[0].verified is False
+    assert results[0].status == "error"
+    assert results[0].failure_taxonomy == "runner_error"
+
+
+def test_run_eval_filters_task_ids(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    codebases = tmp_path / "codebases"
+    base_task = _make_fixture_task(codebases)
+    t1 = base_task.model_copy(update={"task_id": "t-001"})
+    t2 = base_task.model_copy(update={"task_id": "t-002"})
+    t3 = base_task.model_copy(update={"task_id": "t-003"})
+    monkeypatch.setattr(eval_runner, "CODEBASES_ROOT", codebases)
+
+    captured: list[str] = []
+
+    async def _fake_run_suite(self: Any, tasks: list[EvalTask], output_jsonl: Path) -> list[EvalResult]:
+        _ = (self, output_jsonl)
+        captured.extend(t.task_id for t in tasks)
+        return []
+
+    monkeypatch.setattr(catalog, "get_all_tasks", lambda category=None, limit=None: [t1, t2, t3])
+    monkeypatch.setattr(eval_runner.EvalRunner, "run_suite", _fake_run_suite)
+
+    out_jsonl = tmp_path / "filtered.jsonl"
+    asyncio.run(
+        eval_runner.run_eval(
+            mode="linear",
+            output=str(out_jsonl),
+            concurrency=2,
+            task_ids=["t-003", "t-001"],
+        )
+    )
+    assert captured == ["t-001", "t-003"]

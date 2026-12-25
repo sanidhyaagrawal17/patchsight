@@ -301,6 +301,9 @@ def eval_cmd(
     model: str | None = typer.Option(None, "--model", help="Model ID override."),
     limit: int | None = typer.Option(None, "--limit", help="Maximum number of tasks to run."),
     output: Path | None = typer.Option(None, "--output", help="Optional output path for eval results JSON."),
+    category: str | None = typer.Option(None, "--category", help="Optional task category filter."),
+    concurrency: int = typer.Option(1, "--concurrency", min=1, max=32, help="Max concurrent eval tasks."),
+    sft_out: Path | None = typer.Option(None, "--sft-out", help="Optional SFT JSONL output path."),
 ) -> None:
     """Run the PatchSight benchmark suite when `evals.runner` is installed."""
     try:
@@ -324,6 +327,9 @@ def eval_cmd(
         "model": model,
         "limit": limit,
         "output": str(output) if output else None,
+        "category": category,
+        "concurrency": concurrency,
+        "sft_output": str(sft_out) if sft_out else None,
     }
     result = run_fn(**kwargs)
     if asyncio.iscoroutine(result):

@@ -7,6 +7,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -206,6 +207,8 @@ class EvalRunner:
         llm_client: LLMClient | None = None,
         sandbox: SandboxBackend | None = None,
         timeout_sec: int = 30,
+        concurrency: int = 1,
+        sft_output_path: Path | None = None,
     ) -> None:
         if mode not in MODE_CONFIGS:
             raise ValueError(f"Unsupported mode {mode!r}; expected one of {sorted(MODE_CONFIGS)}")
@@ -216,11 +219,15 @@ class EvalRunner:
         self._llm_client = llm_client
         self._sandbox = sandbox
         self.timeout_sec = timeout_sec
+        self.concurrency = max(1, concurrency)
+        self.sft_output_path = Path(sft_output_path) if sft_output_path is not None else None
 
-    async def run_task(self, task: EvalTask) -> EvalResult:
-        """Materialize and execute a single EvalTask through PatchSightAgent."""
+    async def _run_task_with_sft(self, task: EvalTask) -> tuple[EvalResult, list[str]]:
+        """Materialize and execute a single EvalTask, capturing any SFT lines."""
         mode_cfg = MODE_CONFIGS[self.mode]
         tmp_dir = Path(tempfile.mkdtemp(prefix=f"ps_eval_{task.task_id}_"))
+        t0 = time.perf_counter()
+        sft_lines: list[str] = []
         try:
             task_repo, _golden_diff = materialize_task(task, tmp_dir / "repo")
             run_settings = self.settings.model_copy(
@@ -238,6 +245,8 @@ class EvalRunner:
                 sandbox=self._sandbox,
             )
 
+            tmp_sft_path = (tmp_dir / "sft.jsonl") if self.sft_output_path is not None else None
+
             async def _execute(preview_url: str | None) -> RepairReport:
                 req = RepairRequest(
                     repo_path=str(task_repo),
@@ -252,7 +261,7 @@ class EvalRunner:
                     enable_tavily=mode_cfg["enable_tavily"],
                     enable_vision=mode_cfg["enable_vision"],
                 )
-                return await agent.run(req)
+                return await agent.run(req, sft_output_path=tmp_sft_path)
 
             if task.category == "visual_ui" and mode_cfg["enable_vision"]:
                 entry = task.visual_entry or "index.html"
@@ -261,7 +270,13 @@ class EvalRunner:
             else:
                 report = await _execute(None)
 
-            return EvalResult(
+            if tmp_sft_path is not None and tmp_sft_path.exists():
+                for raw_line in tmp_sft_path.read_text(encoding="utf-8").splitlines():
+                    line = raw_line.strip()
+                    if line:
+                        sft_lines.append(line)
+
+            result = EvalResult(
                 task_id=task.task_id,
                 category=task.category,
                 difficulty=task.difficulty,
@@ -282,35 +297,90 @@ class EvalRunner:
                 failure_taxonomy=report.failure_taxonomy,
                 timestamp=_utc_iso(),
             )
+            return result, sft_lines
+        except Exception:
+            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            result = EvalResult(
+                task_id=task.task_id,
+                category=task.category,
+                difficulty=task.difficulty,
+                mode=self.mode,
+                provider=self.provider or "",
+                model=self.model or "",
+                verified=False,
+                status="error",
+                winning_branch_id=None,
+                patch_diff="",
+                turns_used=0,
+                prompt_tokens=0,
+                cached_tokens=0,
+                completion_tokens=0,
+                total_tokens=0,
+                cost_usd=0.0,
+                duration_ms=elapsed_ms,
+                failure_taxonomy="runner_error",
+                timestamp=_utc_iso(),
+            )
+            return result, []
         finally:
             _rmtree_force(tmp_dir)
+
+    async def run_task(self, task: EvalTask) -> EvalResult:
+        """Materialize and execute a single EvalTask through PatchSightAgent."""
+        result, _sft_lines = await self._run_task_with_sft(task)
+        return result
 
     async def run_suite(
         self,
         tasks: list[EvalTask],
         output_jsonl: Path,
     ) -> list[EvalResult]:
-        """Run ``tasks`` with resumable JSONL checkpointing.
+        """Run ``tasks`` with bounded concurrency and resumable JSONL checkpointing.
 
         Already-completed ``task_id`` entries in ``output_jsonl`` are skipped.
-        Each newly completed result is appended and flushed immediately.
+        Each newly completed result (and any SFT lines) is appended and flushed immediately
+        under an ``asyncio.Lock`` to guarantee race-free, corruption-free output.
         """
         out_path = Path(output_jsonl)
         out_path.parent.mkdir(parents=True, exist_ok=True)
+        if self.sft_output_path is not None:
+            self.sft_output_path.parent.mkdir(parents=True, exist_ok=True)
 
         existing = _load_completed_results(out_path)
         completed_ids = {r.task_id for r in existing}
         results = list(existing)
+        pending = [t for t in tasks if t.task_id not in completed_ids]
 
-        with out_path.open("a", encoding="utf-8") as fh:
-            for task in tasks:
-                if task.task_id in completed_ids:
-                    continue
-                result = await self.run_task(task)
-                fh.write(result.model_dump_json() + "\n")
-                fh.flush()
-                results.append(result)
-                completed_ids.add(task.task_id)
+        if not pending:
+            return results
+
+        sem = asyncio.Semaphore(max(1, self.concurrency))
+        write_lock = asyncio.Lock()
+
+        sft_fh = (
+            self.sft_output_path.open("a", encoding="utf-8")
+            if self.sft_output_path is not None
+            else None
+        )
+        try:
+            with out_path.open("a", encoding="utf-8") as fh:
+                async def _worker(task: EvalTask) -> None:
+                    async with sem:
+                        result, sft_lines = await self._run_task_with_sft(task)
+                    async with write_lock:
+                        fh.write(result.model_dump_json() + "\n")
+                        fh.flush()
+                        if sft_fh is not None and sft_lines:
+                            for line in sft_lines:
+                                sft_fh.write(line + "\n")
+                            sft_fh.flush()
+                        results.append(result)
+                        completed_ids.add(task.task_id)
+
+                await asyncio.gather(*(_worker(t) for t in pending))
+        finally:
+            if sft_fh is not None:
+                sft_fh.close()
 
         return results
 
@@ -468,18 +538,28 @@ async def run_eval(
     limit: int | None = None,
     output: str | None = None,
     category: str | None = None,
+    concurrency: int = 1,
+    sft_output: str | None = None,
+    task_ids: list[str] | None = None,
 ) -> EvalSummary:
     """CLI entrypoint invoked by ``patchsight eval``."""
     from evals.suite_core100.catalog import get_all_tasks
 
     _ = suite  # reserved for future suite selectors
-    tasks = get_all_tasks(category=category, limit=limit)
+    tasks = get_all_tasks(category=category, limit=None if task_ids else limit)
+    if task_ids is not None:
+        allowed = set(task_ids)
+        tasks = [t for t in tasks if t.task_id in allowed]
+        if limit is not None:
+            tasks = tasks[:limit]
     out_path = Path(output) if output else Path(f"eval_results_{mode}.jsonl")
 
     runner = EvalRunner(
         mode=mode,  # type: ignore[arg-type]
         provider=provider,
         model=model,
+        concurrency=concurrency,
+        sft_output_path=Path(sft_output) if sft_output else None,
     )
     results = await runner.run_suite(tasks, out_path)
     summary = summarize_results(results)

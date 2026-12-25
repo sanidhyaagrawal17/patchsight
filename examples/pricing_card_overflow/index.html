@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PatchSight Pricing Demo</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="hero">
+        <h1>Simple, predictable pricing</h1>
+        <p>Automated visual and code repair for fast-moving engineering teams.</p>
+      </header>
+
+      <section class="pricing-grid" aria-label="Pricing tiers">
+        <article class="card" data-tier="starter">
+          <h2>Starter</h2>
+          <p class="price">$0<span>/mo</span></p>
+          <ul>
+            <li>100 repair runs</li>
+            <li>Local subprocess sandbox</li>
+            <li>Community support</li>
+          </ul>
+          <button class="cta" type="button">Start Free</button>
+        </article>
+
+        <article class="card card-featured" data-tier="pro">
+          <span class="badge">Most Popular</span>
+          <h2>Pro</h2>
+          <p class="price">$49<span>/mo</span></p>
+          <ul>
+            <li>Unlimited repair runs</li>
+            <li>Parallel branch synthesis (B=2)</li>
+            <li>Playwright VL visual verifier</li>
+            <li>Tavily live doc grounding</li>
+          </ul>
+          <button class="cta cta-primary" type="button">Upgrade to Pro</button>
+        </article>
+
+        <article class="card" data-tier="enterprise">
+          <h2>Enterprise</h2>
+          <p class="price">Custom</p>
+          <ul>
+            <li>Nebius microVM isolation</li>
+            <li>SSO and audit logging</li>
+            <li>Dedicated SLA</li>
+          </ul>
+          <button class="cta" type="button">Contact Sales</button>
+        </article>
+      </section>
+
+      <section class="comparison-section" aria-label="Feature comparison">
+        <h2>Compare plans</h2>
+        <div class="table-wrapper">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th>Starter</th>
+                <th>Pro</th>
+                <th>Enterprise</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Sandboxed Execution</td>
+                <td>Subprocess</td>
+                <td>Docker</td>
+                <td>Nebius MicroVM</td>
+                <td>Isolated verification</td>
+              </tr>
+              <tr>
+                <td>Visual Verification</td>
+                <td>Basic</td>
+                <td>Playwright + VL</td>
+                <td>Playwright + VL</td>
+                <td>1280x720 screenshot diffing</td>
+              </tr>
+              <tr>
+                <td>GitHub PR Automation</td>
+                <td>No</td>
+                <td>Yes</td>
+                <td>Yes</td>
+                <td>Automated patch export</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

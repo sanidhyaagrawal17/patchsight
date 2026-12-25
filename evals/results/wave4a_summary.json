@@ -1,0 +1,453 @@
+{
+  "hard_budget_cap_usd": 8.0,
+  "budget_cap_triggered": false,
+  "total_spend_usd": 1.779363,
+  "stratified_30_count": 30,
+  "sft_record_count": 70,
+  "swebench_prediction_count": 100,
+  "suites": {
+    "core100_nemotron_vl_full": {
+      "total": 100,
+      "passed": 70,
+      "pass_rate": 0.7,
+      "pass_rate_pct": 70.0,
+      "total_cost_usd": 1.223124,
+      "mean_cost_usd": 0.012231,
+      "total_prompt_tokens": 3273003,
+      "total_cached_tokens": 13008,
+      "total_completion_tokens": 271494,
+      "total_tokens": 3544497,
+      "cached_token_ratio": 0.004,
+      "cached_token_ratio_pct": 0.4,
+      "total_duration_ms": 3398270.57,
+      "mean_duration_ms": 33982.71,
+      "mean_duration_s": 33.98,
+      "mean_turns": 8.03,
+      "mean_verified_turns": 6.23,
+      "status_counts": {
+        "failed": 30,
+        "verified": 70
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 30,
+          "passed": 22,
+          "pass_rate": 0.7333,
+          "total_cost_usd": 0.355458
+        },
+        "python_multifile": {
+          "total": 40,
+          "passed": 40,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.222791
+        },
+        "visual_ui": {
+          "total": 30,
+          "passed": 8,
+          "pass_rate": 0.2667,
+          "total_cost_usd": 0.644875
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 36,
+          "passed": 24,
+          "pass_rate": 0.6667,
+          "total_cost_usd": 0.439454
+        },
+        "hard": {
+          "total": 17,
+          "passed": 12,
+          "pass_rate": 0.7059,
+          "total_cost_usd": 0.233211
+        },
+        "medium": {
+          "total": 47,
+          "passed": 34,
+          "pass_rate": 0.7234,
+          "total_cost_usd": 0.550458
+        }
+      },
+      "failure_taxonomy_counts": {
+        "budget_exhausted": 23,
+        "max_turns_exhausted": 3,
+        "visual_verification_failed": 4
+      },
+      "modes": [
+        "branching_vl_tavily"
+      ],
+      "mode": "branching_vl_tavily",
+      "provider": "nebius",
+      "model": "nvidia/Nemotron-3.5-Super-VL",
+      "output_jsonl": "evals\\results\\core100_nemotron_vl_full.jsonl"
+    },
+    "ablation30_branching_vl_tavily_nemotron_vl_slice": {
+      "total": 30,
+      "passed": 20,
+      "pass_rate": 0.6667,
+      "pass_rate_pct": 66.67,
+      "total_cost_usd": 0.39959,
+      "mean_cost_usd": 0.01332,
+      "total_prompt_tokens": 1059424,
+      "total_cached_tokens": 4336,
+      "total_completion_tokens": 92004,
+      "total_tokens": 1151428,
+      "cached_token_ratio": 0.0041,
+      "cached_token_ratio_pct": 0.41,
+      "total_duration_ms": 971974.31,
+      "mean_duration_ms": 32399.14,
+      "mean_duration_s": 32.4,
+      "mean_turns": 8.43,
+      "mean_verified_turns": 6.5,
+      "status_counts": {
+        "failed": 10,
+        "verified": 20
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 10,
+          "passed": 8,
+          "pass_rate": 0.8,
+          "total_cost_usd": 0.108026
+        },
+        "python_multifile": {
+          "total": 10,
+          "passed": 10,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.06251
+        },
+        "visual_ui": {
+          "total": 10,
+          "passed": 2,
+          "pass_rate": 0.2,
+          "total_cost_usd": 0.229054
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 9,
+          "passed": 6,
+          "pass_rate": 0.6667,
+          "total_cost_usd": 0.101717
+        },
+        "hard": {
+          "total": 9,
+          "passed": 6,
+          "pass_rate": 0.6667,
+          "total_cost_usd": 0.139364
+        },
+        "medium": {
+          "total": 12,
+          "passed": 8,
+          "pass_rate": 0.6667,
+          "total_cost_usd": 0.15851
+        }
+      },
+      "failure_taxonomy_counts": {
+        "budget_exhausted": 8,
+        "visual_verification_failed": 2
+      },
+      "modes": [
+        "branching_vl_tavily"
+      ],
+      "mode": "branching_vl_tavily",
+      "provider": "nebius",
+      "model": "nvidia/Nemotron-3.5-Super-VL",
+      "source_suite": "core100_nemotron_vl_full"
+    },
+    "ablation30_oneshot_nemotron_vl": {
+      "total": 30,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "pass_rate_pct": 0.0,
+      "total_cost_usd": 0.072895,
+      "mean_cost_usd": 0.00243,
+      "total_prompt_tokens": 173783,
+      "total_cached_tokens": 0,
+      "total_completion_tokens": 23067,
+      "total_tokens": 196850,
+      "cached_token_ratio": 0.0,
+      "cached_token_ratio_pct": 0.0,
+      "total_duration_ms": 386917.47,
+      "mean_duration_ms": 12897.25,
+      "mean_duration_s": 12.9,
+      "mean_turns": 3.0,
+      "mean_verified_turns": 0.0,
+      "status_counts": {
+        "failed": 30
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 10,
+          "passed": 0,
+          "pass_rate": 0.0,
+          "total_cost_usd": 0.023633
+        },
+        "python_multifile": {
+          "total": 10,
+          "passed": 0,
+          "pass_rate": 0.0,
+          "total_cost_usd": 0.022305
+        },
+        "visual_ui": {
+          "total": 10,
+          "passed": 0,
+          "pass_rate": 0.0,
+          "total_cost_usd": 0.026957
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 9,
+          "passed": 0,
+          "pass_rate": 0.0,
+          "total_cost_usd": 0.019153
+        },
+        "hard": {
+          "total": 9,
+          "passed": 0,
+          "pass_rate": 0.0,
+          "total_cost_usd": 0.024146
+        },
+        "medium": {
+          "total": 12,
+          "passed": 0,
+          "pass_rate": 0.0,
+          "total_cost_usd": 0.029597
+        }
+      },
+      "failure_taxonomy_counts": {
+        "max_turns_exhausted": 30
+      },
+      "modes": [
+        "oneshot"
+      ],
+      "mode": "oneshot",
+      "provider": "nebius",
+      "model": "nvidia/Nemotron-3.5-Super-VL",
+      "output_jsonl": "evals\\results\\ablation30_oneshot_nemotron_vl.jsonl"
+    },
+    "ablation30_linear_nemotron_vl": {
+      "total": 30,
+      "passed": 25,
+      "pass_rate": 0.8333,
+      "pass_rate_pct": 83.33,
+      "total_cost_usd": 0.232144,
+      "mean_cost_usd": 0.007738,
+      "total_prompt_tokens": 656605,
+      "total_cached_tokens": 0,
+      "total_completion_tokens": 39070,
+      "total_tokens": 695675,
+      "cached_token_ratio": 0.0,
+      "cached_token_ratio_pct": 0.0,
+      "total_duration_ms": 554177.95,
+      "mean_duration_ms": 18472.6,
+      "mean_duration_s": 18.47,
+      "mean_turns": 6.53,
+      "mean_verified_turns": 5.84,
+      "status_counts": {
+        "failed": 5,
+        "verified": 25
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 10,
+          "passed": 5,
+          "pass_rate": 0.5,
+          "total_cost_usd": 0.085324
+        },
+        "python_multifile": {
+          "total": 10,
+          "passed": 10,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.053563
+        },
+        "visual_ui": {
+          "total": 10,
+          "passed": 10,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.093258
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 9,
+          "passed": 9,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.044275
+        },
+        "hard": {
+          "total": 9,
+          "passed": 7,
+          "pass_rate": 0.7778,
+          "total_cost_usd": 0.094805
+        },
+        "medium": {
+          "total": 12,
+          "passed": 9,
+          "pass_rate": 0.75,
+          "total_cost_usd": 0.093064
+        }
+      },
+      "failure_taxonomy_counts": {
+        "max_turns_exhausted": 5
+      },
+      "modes": [
+        "linear"
+      ],
+      "mode": "linear",
+      "provider": "nebius",
+      "model": "nvidia/Nemotron-3.5-Super-VL",
+      "output_jsonl": "evals\\results\\ablation30_linear_nemotron_vl.jsonl"
+    },
+    "ablation30_branching_lightning": {
+      "total": 30,
+      "passed": 21,
+      "pass_rate": 0.7,
+      "pass_rate_pct": 70.0,
+      "total_cost_usd": 0.075728,
+      "mean_cost_usd": 0.002524,
+      "total_prompt_tokens": 1213136,
+      "total_cached_tokens": 247328,
+      "total_completion_tokens": 43167,
+      "total_tokens": 1256303,
+      "cached_token_ratio": 0.2039,
+      "cached_token_ratio_pct": 20.39,
+      "total_duration_ms": 682580.12,
+      "mean_duration_ms": 22752.67,
+      "mean_duration_s": 22.75,
+      "mean_turns": 11.27,
+      "mean_verified_turns": 8.76,
+      "status_counts": {
+        "failed": 9,
+        "verified": 21
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 10,
+          "passed": 5,
+          "pass_rate": 0.5,
+          "total_cost_usd": 0.027415
+        },
+        "python_multifile": {
+          "total": 10,
+          "passed": 8,
+          "pass_rate": 0.8,
+          "total_cost_usd": 0.021539
+        },
+        "visual_ui": {
+          "total": 10,
+          "passed": 8,
+          "pass_rate": 0.8,
+          "total_cost_usd": 0.026774
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 9,
+          "passed": 8,
+          "pass_rate": 0.8889,
+          "total_cost_usd": 0.015406
+        },
+        "hard": {
+          "total": 9,
+          "passed": 4,
+          "pass_rate": 0.4444,
+          "total_cost_usd": 0.032671
+        },
+        "medium": {
+          "total": 12,
+          "passed": 9,
+          "pass_rate": 0.75,
+          "total_cost_usd": 0.027651
+        }
+      },
+      "failure_taxonomy_counts": {
+        "budget_exhausted": 7,
+        "max_turns_exhausted": 1,
+        "tests_failed": 1
+      },
+      "modes": [
+        "branching"
+      ],
+      "mode": "branching",
+      "provider": "nebius",
+      "model": "nvidia/Nemotron-3_5-Lightning",
+      "output_jsonl": "evals\\results\\ablation30_branching_lightning.jsonl"
+    },
+    "ablation30_branching_deepseek_v41": {
+      "total": 30,
+      "passed": 20,
+      "pass_rate": 0.6667,
+      "pass_rate_pct": 66.67,
+      "total_cost_usd": 0.175472,
+      "mean_cost_usd": 0.005849,
+      "total_prompt_tokens": 1330554,
+      "total_cached_tokens": 1052288,
+      "total_completion_tokens": 71399,
+      "total_tokens": 1401953,
+      "cached_token_ratio": 0.7909,
+      "cached_token_ratio_pct": 79.09,
+      "total_duration_ms": 1916976.1,
+      "mean_duration_ms": 63899.2,
+      "mean_duration_s": 63.9,
+      "mean_turns": 10.33,
+      "mean_verified_turns": 9.05,
+      "status_counts": {
+        "failed": 10,
+        "verified": 20
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 10,
+          "passed": 7,
+          "pass_rate": 0.7,
+          "total_cost_usd": 0.056935
+        },
+        "python_multifile": {
+          "total": 10,
+          "passed": 8,
+          "pass_rate": 0.8,
+          "total_cost_usd": 0.043213
+        },
+        "visual_ui": {
+          "total": 10,
+          "passed": 5,
+          "pass_rate": 0.5,
+          "total_cost_usd": 0.075324
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 9,
+          "passed": 8,
+          "pass_rate": 0.8889,
+          "total_cost_usd": 0.04055
+        },
+        "hard": {
+          "total": 9,
+          "passed": 4,
+          "pass_rate": 0.4444,
+          "total_cost_usd": 0.056114
+        },
+        "medium": {
+          "total": 12,
+          "passed": 8,
+          "pass_rate": 0.6667,
+          "total_cost_usd": 0.078808
+        }
+      },
+      "failure_taxonomy_counts": {
+        "budget_exhausted": 8,
+        "max_turns_exhausted": 2
+      },
+      "modes": [
+        "branching"
+      ],
+      "mode": "branching",
+      "provider": "nebius",
+      "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "output_jsonl": "evals\\results\\ablation30_branching_deepseek_v41.jsonl"
+    }
+  }
+}

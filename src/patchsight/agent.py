@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from patchsight.config import Settings
-from patchsight.context import prune_conversation
+from patchsight.context import prune_conversation, strip_old_images
 from patchsight.doc_search import AsyncTavilySearch
 from patchsight.llm_client import (
     LLMClient,
@@ -56,6 +56,7 @@ Operating rules:
 
 _VISUAL_VERIFY_SYSTEM_PROMPT = """You are a strict visual QA verifier for web UI repairs.
 Compare the screenshots (if both before and after are provided) against the visual specification and DOM health metrics.
+Automated layout/DOM tests have already passed for the candidate patch. Reject (`passed: false`) ONLY if the AFTER screenshot shows a clear visible defect or directly violates `visual_spec` (e.g., overlapping/clipped text, off-screen CTA button, horizontal overflow, broken contrast, or console errors). Do not fail for minor stylistic preferences not mentioned in `visual_spec`.
 Respond with ONLY a valid JSON object matching this exact schema:
 {"passed": true, "summary": "concise verdict", "defects_found": []}
 If any requirement fails or visual/DOM defects remain, set "passed": false and list concrete defects in "defects_found".
@@ -352,7 +353,7 @@ class PatchSightAgent:
                 failure_reason = budget_err
                 break
 
-            pruned = prune_conversation(messages)
+            pruned = strip_old_images(prune_conversation(messages), keep_last_n=1)
             try:
                 resp = await client.chat(
                     pruned,

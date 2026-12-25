@@ -314,6 +314,8 @@ class WorktreeBranchManager:
         self._branches: dict[str, tuple[Path, bool]] = {}
 
     def _is_git_repo(self) -> bool:
+        if not (self.base_repo / ".git").exists():
+            return False
         proc = _run_git(["rev-parse", "--is-inside-work-tree"], cwd=self.base_repo)
         return proc.returncode == 0 and proc.stdout.decode("utf-8", errors="ignore").strip() == "true"
 

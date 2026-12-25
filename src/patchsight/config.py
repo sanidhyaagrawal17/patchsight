@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     # Circuit breakers & budgets
     max_turns: int = Field(default=12, ge=1, le=50)
     max_branches: int = Field(default=2, ge=1, le=8)
-    max_tokens_budget: int = Field(default=64000, ge=1024)
+    max_tokens_budget: int = Field(default=200000, ge=1024)
     max_cost_usd: float = Field(default=0.50, ge=0.0)
     sandbox_timeout_sec: int = Field(default=30, ge=1, le=600)
 
