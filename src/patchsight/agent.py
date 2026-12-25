@@ -81,14 +81,36 @@ def _strip_and_parse_json(raw: str) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
-def _load_screenshot_evidence(path_str: str) -> VisualEvidence | None:
+_ALLOWED_IMAGE_SUFFIXES: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+
+
+def _load_screenshot_evidence(
+    path_str: str,
+    *,
+    repo_root: Path | None = None,
+    strict_repo_boundary: bool = False,
+) -> VisualEvidence | None:
     p = Path(path_str)
-    if not p.is_file():
-        logger.warning("Configured screenshot_path does not exist: %s", p)
+    if p.suffix.lower() not in _ALLOWED_IMAGE_SUFFIXES:
+        logger.warning("Configured screenshot_path has unsupported image suffix: %s", p)
         return None
-    raw_bytes = p.read_bytes()
+    try:
+        resolved = p.resolve()
+    except OSError as exc:
+        logger.warning("Configured screenshot_path could not be resolved: %s (%s)", p, exc)
+        return None
+    if strict_repo_boundary and repo_root is not None:
+        if not resolved.is_relative_to(repo_root.resolve()):
+            logger.warning(
+                "Configured screenshot_path escapes repo_root (%s): %s", repo_root, resolved
+            )
+            return None
+    if not resolved.is_file():
+        logger.warning("Configured screenshot_path does not exist: %s", resolved)
+        return None
+    raw_bytes = resolved.read_bytes()
     return VisualEvidence(
-        screenshot_path=str(p.resolve()),
+        screenshot_path=str(resolved),
         base64_png=base64.b64encode(raw_bytes).decode("ascii"),
     )
 
@@ -175,6 +197,7 @@ class PatchSightAgent:
         *,
         client: LLMClient,
         model: str | None = None,
+        provider: str | None = None,
     ) -> VisualVerification:
         """Ask the vision model to judge the rendered UI against the visual spec."""
         pngs: list[str] = []
@@ -207,9 +230,14 @@ class PatchSightAgent:
             {"role": "user", "content": user_content},
         ]
 
+        resolved_provider = provider or getattr(client, "provider", None)
+        resolved_model = model
+        if resolved_provider == "nebius" and "vl" not in (resolved_model or "").lower():
+            resolved_model = self.settings.nebius_primary_model
+
         resp = await client.chat(
             messages,
-            model=model,
+            model=resolved_model,
             temperature=0.0,
             allow_text_tool_fallback=False,
         )
@@ -259,6 +287,7 @@ class PatchSightAgent:
         sandbox: SandboxBackend,
         tavily: AsyncTavilySearch | None,
         model: str,
+        provider: str | None = None,
         initial_before: VisualEvidence | None,
         prior_attempt_summary: str | None,
         run_usage_so_far: TokenUsage,
@@ -399,7 +428,10 @@ class PatchSightAgent:
                             ) and request.preview_url:
                                 try:
                                     after_ev = await capture_page_evidence(
-                                        request.preview_url
+                                        request.preview_url,
+                                        allowed_root=workspace.root,
+                                        allow_localhost=True,
+                                        allow_raw_html=False,
                                     )
                                     dispatcher.last_visual_evidence = after_ev
                                     dispatcher.captured_screenshots.append(after_ev)
@@ -429,11 +461,19 @@ class PatchSightAgent:
                                         or "No visual regressions, clipping, overflow, or console errors.",
                                         client=client,
                                         model=model,
+                                        provider=provider,
                                     )
                                 except LLMProviderError as exc:
                                     failure_reason = str(exc)
                                     hard_provider_error = True
-                                    turn_usage = turn_usage
+                                    messages.append(
+                                        {
+                                            "role": "tool",
+                                            "tool_call_id": tc.id,
+                                            "name": tc.name,
+                                            "content": f"ERROR (LLMProviderError): {exc}",
+                                        }
+                                    )
                                     break
 
                                 branch_usage = branch_usage + vv.usage
@@ -468,7 +508,12 @@ class PatchSightAgent:
                                             }
                                         )
                             else:
-                                finish_requested = True
+                                record.ok = False
+                                finish_requested = False
+                                output_text = (
+                                    "FINISH REJECTED: Visual evidence is missing or failed to capture. "
+                                    "Capture a screenshot or fix the preview URL before calling `finish`."
+                                )
                         else:
                             finish_requested = True
 
@@ -483,6 +528,13 @@ class PatchSightAgent:
 
                 for extra_msg in followup_user_messages:
                     messages.append(extra_msg)
+
+                if finish_requested and (
+                    dispatcher.edited_since_last_test
+                    or dispatcher.last_sandbox_result is None
+                    or not dispatcher.last_sandbox_result.passed
+                ):
+                    finish_requested = False
 
                 turn_trace = TurnTrace(
                     turn_index=turn_idx,
@@ -626,10 +678,18 @@ class PatchSightAgent:
             initial_before: VisualEvidence | None = None
             if request.enable_vision:
                 if request.screenshot_path:
-                    initial_before = _load_screenshot_evidence(request.screenshot_path)
+                    initial_before = _load_screenshot_evidence(
+                        request.screenshot_path,
+                        repo_root=Path(request.repo_path),
+                    )
                 elif request.preview_url:
                     try:
-                        initial_before = await capture_page_evidence(request.preview_url)
+                        initial_before = await capture_page_evidence(
+                            request.preview_url,
+                            allowed_root=Path(request.repo_path),
+                            allow_localhost=True,
+                            allow_raw_html=False,
+                        )
                         await self._emit(
                             "visual_captured",
                             run_id=run_id,
@@ -658,6 +718,7 @@ class PatchSightAgent:
                 sandbox=sandbox,
                 tavily=tavily,
                 model=model,
+                provider=provider,
                 initial_before=initial_before,
                 prior_attempt_summary=None,
                 run_usage_so_far=total_usage,
@@ -688,6 +749,7 @@ class PatchSightAgent:
                     sandbox=sandbox,
                     tavily=tavily,
                     model=model,
+                    provider=provider,
                     initial_before=initial_before,
                     prior_attempt_summary=_summarize_failed_branch(b1_result),
                     run_usage_so_far=total_usage,

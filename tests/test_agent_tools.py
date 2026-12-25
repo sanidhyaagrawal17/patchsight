@@ -153,6 +153,9 @@ async def test_capture_page_evidence_viewport_is_dict(monkeypatch: pytest.Monkey
         def on(self, event: str, handler: Any) -> None:
             pass
 
+        async def route(self, pattern: str, handler: Any) -> None:
+            pass
+
         async def goto(self, url: str, wait_until: str = "networkidle") -> None:
             pass
 
@@ -197,7 +200,7 @@ async def test_capture_page_evidence_viewport_is_dict(monkeypatch: pytest.Monkey
 
     out_png = tmp_path / "shot.png"
     evidence = await capture_page_evidence(
-        "http://example.local",
+        "http://127.0.0.1:8080",
         viewport=(1024, 768),
         output_path=out_png,
         wait_ms=0,
@@ -223,6 +226,32 @@ def test_get_tool_schemas_toggles() -> None:
     assert "capture_screenshot" not in core_names
     assert "search_docs" not in core_names
     assert {"list_files", "search_code", "read_file", "edit_file", "run_tests", "finish"} == set(core_names)
+
+    run_tests_schema = next(s for s in get_tool_schemas(False, False) if s["function"]["name"] == "run_tests")
+    assert "command" not in run_tests_schema["function"]["parameters"]["properties"]
+
+
+@pytest.mark.asyncio
+async def test_run_tests_rejects_llm_command_override(tmp_path: Path) -> None:
+    repo = _init_buggy_multifile_repo(tmp_path / "repo")
+    ws = RepoWorkspace(repo)
+    dispatcher = ToolDispatcher(
+        workspace=ws,
+        sandbox=HardenedSubprocessSandbox(),
+        default_test_command=_test_cmd(),
+        enable_vision=False,
+        enable_tavily=False,
+    )
+    out, rec, _ = await dispatcher.execute(
+        ParsedToolCall(
+            id="ovr_1",
+            name="run_tests",
+            arguments={"command": f'"{sys.executable}" -c "pass"'},
+        )
+    )
+    assert rec.ok is False
+    assert "override" in out.lower() or "overriding" in out.lower()
+    assert dispatcher.last_sandbox_result is None
 
 
 @pytest.mark.asyncio
@@ -479,7 +508,13 @@ async def test_agent_visual_verification_gate_rejects_then_accepts(
     repo = _init_buggy_multifile_repo(tmp_path / "repo")
     fake_png_b64 = base64.b64encode(b"\x89PNG\r\n\x1a\nvisual").decode("ascii")
 
-    async def fake_capture(url: str, viewport: tuple[int, int] = (1280, 720), output_path: Path | None = None, wait_ms: int = 500) -> VisualEvidence:
+    async def fake_capture(
+        url: str,
+        viewport: tuple[int, int] = (1280, 720),
+        output_path: Path | None = None,
+        wait_ms: int = 500,
+        **_kwargs: Any,
+    ) -> VisualEvidence:
         return VisualEvidence(
             screenshot_path=None,
             base64_png=fake_png_b64,
@@ -579,6 +614,7 @@ async def test_agent_circuit_breaker_max_cost(tmp_path: Path) -> None:
         repo_path=str(repo),
         test_command=_test_cmd(),
         problem_statement="Fix bug",
+        max_turns=3,
         enable_vision=False,
         enable_tavily=False,
     )
@@ -605,6 +641,7 @@ async def test_agent_llm_provider_error_fails_closed(tmp_path: Path) -> None:
         repo_path=str(repo),
         test_command=_test_cmd(),
         problem_statement="Fix bug",
+        max_turns=3,
         enable_vision=False,
         enable_tavily=False,
     )
@@ -614,3 +651,179 @@ async def test_agent_llm_provider_error_fails_closed(tmp_path: Path) -> None:
     assert report.failure_taxonomy == "provider_error"
     assert report.winning_branch_id is None
     assert len(report.branches) == 1  # Must NOT launch branch-2 on hard provider error
+
+
+@pytest.mark.asyncio
+async def test_agent_visual_gate_fail_closed_when_after_ev_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    repo = _init_buggy_multifile_repo(tmp_path / "repo")
+
+    async def failing_capture(url: str, **_kwargs: Any) -> VisualEvidence:
+        raise RuntimeError("Chromium failed to launch")
+
+    monkeypatch.setattr("patchsight.agent.capture_page_evidence", failing_capture)
+    monkeypatch.setattr("patchsight.tools.capture_page_evidence", failing_capture)
+
+    mock = MockLLMClient(
+        [
+            _resp_tool("edit_file", {"path": "math_ops.py", "old_str": "return a - b", "new_str": "return a + b"}, call_id="m1"),
+            _resp_tool("run_tests", {}, call_id="m2"),
+            _resp_tool("finish", {"summary": "done"}, call_id="m3"),
+        ]
+    )
+    agent = PatchSightAgent(
+        settings=Settings(max_turns=3, max_branches=1),
+        llm_client=mock,
+        sandbox=HardenedSubprocessSandbox(),
+    )
+    req = RepairRequest(
+        repo_path=str(repo),
+        test_command=_test_cmd(),
+        problem_statement="Fix bug and ensure visual layout works",
+        preview_url="http://127.0.0.1:3000",
+        visual_spec="No overflow",
+        max_turns=3,
+        enable_vision=True,
+        enable_tavily=False,
+    )
+    report = await agent.run(req)
+    assert report.verified is False
+    assert report.status == "failed"
+
+
+@pytest.mark.asyncio
+async def test_agent_multi_tool_call_finish_edit_race_blocked(tmp_path: Path) -> None:
+    repo = _init_buggy_multifile_repo(tmp_path / "repo")
+    mock = MockLLMClient(
+        [
+            _resp_tool("edit_file", {"path": "math_ops.py", "old_str": "return a - b", "new_str": "return a + b"}, call_id="r1"),
+            _resp_tool("run_tests", {}, call_id="r2"),
+            LLMResponse(
+                content="Finishing and sneaking in an edit",
+                tool_calls=[
+                    ParsedToolCall(id="r3_fin", name="finish", arguments={"summary": "done"}),
+                    ParsedToolCall(
+                        id="r3_edit",
+                        name="edit_file",
+                        arguments={"path": "math_ops.py", "old_str": "return a + b", "new_str": "return a * b"},
+                    ),
+                ],
+                model="nvidia/Nemotron-3.5-Super-VL",
+                usage=TokenUsage(prompt_tokens=100, completion_tokens=20, total_tokens=120, cost_usd=0.0001),
+                latency_ms=10.0,
+                finish_reason="tool_calls",
+            ),
+        ]
+    )
+    agent = PatchSightAgent(
+        settings=Settings(max_turns=3, max_branches=1),
+        llm_client=mock,
+        sandbox=HardenedSubprocessSandbox(),
+    )
+    req = RepairRequest(
+        repo_path=str(repo),
+        test_command=_test_cmd(),
+        problem_statement="Fix bug",
+        max_turns=3,
+        enable_vision=False,
+        enable_tavily=False,
+    )
+    report = await agent.run(req)
+    assert report.verified is False
+    assert report.status == "failed"
+
+
+@pytest.mark.asyncio
+async def test_agent_verify_visual_vl_fallback_and_provider_error_tool_reply(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    repo = _init_buggy_multifile_repo(tmp_path / "repo")
+    fake_png_b64 = base64.b64encode(b"\x89PNG\r\n\x1a\nvisual").decode("ascii")
+
+    async def fake_capture(url: str, viewport: tuple[int, int] = (1280, 720), **_kwargs: Any) -> VisualEvidence:
+        return VisualEvidence(
+            base64_png=fake_png_b64,
+            viewport={"width": viewport[0], "height": viewport[1]},
+        )
+
+    monkeypatch.setattr("patchsight.agent.capture_page_evidence", fake_capture)
+    monkeypatch.setattr("patchsight.tools.capture_page_evidence", fake_capture)
+
+    # First check VL fallback directly with a text-only Nebius coder model
+    vl_mock = MockLLMClient([_resp_text('{"passed": true, "summary": "ok", "defects_found": []}')])
+    settings = Settings(max_turns=3, max_branches=1)
+    agent_vl = PatchSightAgent(settings=settings, llm_client=vl_mock)
+    await agent_vl.verify_visual(
+        None,
+        VisualEvidence(base64_png=fake_png_b64),
+        "Clean layout",
+        client=vl_mock,
+        model="deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        provider="nebius",
+    )
+    assert vl_mock.calls[0]["model"] == settings.nebius_primary_model
+
+    # Now verify LLMProviderError inside verify_visual appends tool reply before breaking
+    err_mock = MockLLMClient(
+        [
+            _resp_tool("edit_file", {"path": "math_ops.py", "old_str": "return a - b", "new_str": "return a + b"}, call_id="e1"),
+            _resp_tool("run_tests", {}, call_id="e2"),
+            _resp_tool("finish", {"summary": "done"}, call_id="e3"),
+            LLMProviderError(provider="nebius", status_code=500, detail="VL outage"),
+        ]
+    )
+    agent_err = PatchSightAgent(
+        settings=settings,
+        llm_client=err_mock,
+        sandbox=HardenedSubprocessSandbox(),
+    )
+    req = RepairRequest(
+        repo_path=str(repo),
+        test_command=_test_cmd(),
+        problem_statement="Fix bug",
+        preview_url="http://127.0.0.1:3000",
+        visual_spec="No overflow",
+        enable_vision=True,
+        enable_tavily=False,
+    )
+    # Verify _run_branch directly returned a matching tool reply for e3 before breaking
+    b_path = tmp_path / "repo_direct"
+    _init_buggy_multifile_repo(b_path)
+    err_mock_direct = MockLLMClient(
+        [
+            _resp_tool("edit_file", {"path": "math_ops.py", "old_str": "return a - b", "new_str": "return a + b"}, call_id="d1"),
+            _resp_tool("run_tests", {}, call_id="d2"),
+            _resp_tool("finish", {"summary": "done"}, call_id="d3"),
+            LLMProviderError(provider="nebius", status_code=500, detail="VL outage"),
+        ]
+    )
+    req_direct = RepairRequest(
+        repo_path=str(b_path),
+        test_command=_test_cmd(),
+        problem_statement="Fix bug",
+        preview_url="http://127.0.0.1:3000",
+        visual_spec="No overflow",
+        enable_vision=True,
+        enable_tavily=False,
+    )
+    _br, msgs, hard_err = await agent_err._run_branch(
+        run_id="r_test",
+        branch_id="b1",
+        strategy="minimal_surgical",
+        branch_path=b_path,
+        request=req_direct,
+        client=err_mock_direct,
+        sandbox=HardenedSubprocessSandbox(),
+        tavily=None,
+        model="nvidia/Nemotron-3.5-Super-VL",
+        provider="nebius",
+        initial_before=None,
+        prior_attempt_summary=None,
+        run_usage_so_far=TokenUsage(),
+        artifacts_dir=None,
+    )
+    assert hard_err is True
+    assert any(m.get("role") == "tool" and m.get("tool_call_id") == "d3" for m in msgs)

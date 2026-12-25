@@ -67,14 +67,41 @@ def _is_secret_env_var(name: str) -> bool:
     return False
 
 
+ENV_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "PYTHONPATH",
+        "VIRTUAL_ENV",
+        "SYSTEMROOT",
+        "WINDIR",
+        "PATHEXT",
+        "COMSPEC",
+        "NODE_ENV",
+        "PYTHONDONTWRITEBYTECODE",
+    }
+)
+
+
 def build_sanitized_env(
     base_env: Mapping[str, str] | None = None,
     extra_env: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Return a child process environment with all secret/credential variables stripped."""
+    """Return a minimal allowlisted child process environment with secrets stripped."""
     source = os.environ if base_env is None else base_env
     sanitized = {
-        key: value for key, value in source.items() if not _is_secret_env_var(key)
+        key: value
+        for key, value in source.items()
+        if key.upper() in ENV_ALLOWLIST and not _is_secret_env_var(key)
     }
     if extra_env:
         for key, value in extra_env.items():
@@ -97,19 +124,22 @@ def _is_allowed_executable(exe: str) -> bool:
     if stem in ALLOWED_EXECUTABLES:
         return True
 
-    # Allow explicit current interpreter path or virtualenv python/pytest executables.
-    try:
-        resolved = exe_path.resolve()
-        if resolved == Path(sys.executable).resolve():
-            return True
-    except OSError:
-        pass
-
-    parent_name = exe_path.parent.name.lower()
-    if parent_name in {"scripts", "bin"} and (
-        stem.startswith("python") or stem == "pytest"
-    ):
-        return True
+    # Allow explicit current interpreter path or python/pytest executables strictly inside sys.prefix / sys.base_prefix.
+    if exe_path.is_absolute() and (stem.startswith("python") or stem == "pytest"):
+        try:
+            resolved = exe_path.resolve()
+            if resolved == Path(sys.executable).resolve():
+                return True
+            for prefix_str in (sys.prefix, sys.base_prefix):
+                if not prefix_str:
+                    continue
+                prefix_resolved = Path(prefix_str).resolve()
+                if prefix_resolved == Path(prefix_resolved.anchor):
+                    continue
+                if resolved.is_relative_to(prefix_resolved):
+                    return True
+        except OSError:
+            pass
 
     return False
 
@@ -303,6 +333,9 @@ class DockerSandbox(SandboxBackend):
             "run",
             "--rm",
             "--network=none",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--pids-limit=128",
             "--memory=512m",
             "--cpus=1",
             "--read-only",
@@ -322,7 +355,7 @@ class DockerSandbox(SandboxBackend):
         command: list[str] | str,
         timeout_sec: int = 30,
     ) -> SandboxResult:
-        if not self.is_available():
+        if not await asyncio.to_thread(self.is_available):
             raise SandboxUnavailableError(
                 "Docker daemon is not available. Ensure Docker is installed and running."
             )
@@ -409,7 +442,7 @@ class NebiusMicroVMSandbox(SandboxBackend):
         command: list[str] | str,
         timeout_sec: int = 30,
     ) -> SandboxResult:
-        if not self.is_available():
+        if not await asyncio.to_thread(self.is_available):
             raise SandboxUnavailableError(
                 "NebiusMicroVMSandbox is unavailable. Install `contree-sdk` "
                 "(pip install -e '.[nebius-sandbox]') and configure NEBIUS_API_KEY "

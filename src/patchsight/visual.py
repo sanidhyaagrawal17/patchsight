@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import base64
 import io
+import ipaddress
+import socket
 import tempfile
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from patchsight.models import VisualEvidence
@@ -93,15 +97,128 @@ _DOM_HEALTH_JS = """
 """
 
 
-def _resolve_target_url(url_or_html: str) -> tuple[str, Path | None]:
-    """Normalize a URL, local HTML path, or raw HTML snippet into a Playwright URL."""
+_BLOCKED_NETWORKS = (
+    ipaddress.ip_network("0.0.0.0/8"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+)
+
+
+def _is_blocked_ip(
+    ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address,
+    *,
+    allow_localhost: bool,
+) -> bool:
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
+    if ip_obj.is_loopback:
+        return not allow_localhost
+    if ip_obj.is_link_local or ip_obj.is_unspecified or ip_obj.is_private:
+        return True
+    if ip_obj.is_multicast or ip_obj.is_reserved:
+        return True
+    for net in _BLOCKED_NETWORKS:
+        if ip_obj.version == net.version and ip_obj in net:
+            return True
+    return False
+
+
+def _validate_http_target(url: str, *, allow_localhost: bool) -> None:
+    parsed = urllib.parse.urlparse(url)
+    host = parsed.hostname
+    if not host:
+        raise ValueError(f"Blocked visual target URL: missing host in {url!r}")
+
+    host_lower = host.strip().lower().rstrip(".")
+    if host_lower == "localhost" or host_lower.endswith(".localhost"):
+        if not allow_localhost:
+            raise ValueError(f"Blocked visual target URL: localhost disallowed ({url!r})")
+        return
+
+    try:
+        ip_obj = ipaddress.ip_address(host_lower)
+    except ValueError:
+        ip_obj = None
+
+    if ip_obj is not None:
+        if _is_blocked_ip(ip_obj, allow_localhost=allow_localhost):
+            raise ValueError(f"Blocked visual target URL: forbidden IP {ip_obj} in {url!r}")
+        return
+
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(host_lower, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise ValueError(f"Blocked visual target URL: cannot resolve host {host!r} ({exc})") from exc
+
+    for info in infos:
+        sockaddr = info[4]
+        if not sockaddr:
+            continue
+        resolved_ip_str = str(sockaddr[0])
+        try:
+            resolved_ip = ipaddress.ip_address(resolved_ip_str)
+        except ValueError:
+            raise ValueError(f"Blocked visual target URL: invalid resolved IP {resolved_ip_str!r}")
+        if _is_blocked_ip(resolved_ip, allow_localhost=allow_localhost):
+            raise ValueError(
+                f"Blocked visual target URL: host {host!r} resolved to forbidden IP {resolved_ip}"
+            )
+
+
+def _validate_local_file_path(path: Path, allowed_root: Path | None) -> Path:
+    if allowed_root is None:
+        raise ValueError(
+            "Local file URLs are blocked unless constrained within allowed_root."
+        )
+    root_resolved = allowed_root.resolve()
+    target_resolved = path.resolve()
+    if not target_resolved.is_relative_to(root_resolved):
+        raise ValueError(
+            f"Local file URLs are blocked unless constrained within allowed_root ({root_resolved}): {path}"
+        )
+    return target_resolved
+
+
+def validate_visual_target(
+    url_or_html: str,
+    *,
+    allowed_root: Path | None = None,
+    allow_localhost: bool = True,
+    allow_raw_html: bool = False,
+) -> tuple[str, Path | None]:
+    """Validate and normalize a URL, local HTML path, or raw HTML snippet against SSRF/LFI."""
     stripped = url_or_html.strip()
-    if stripped.startswith(("http://", "https://", "file://")):
+    lower = stripped.lower()
+
+    if lower.startswith(("http://", "https://")):
+        _validate_http_target(stripped, allow_localhost=allow_localhost)
         return stripped, None
 
+    if lower.startswith("file://"):
+        parsed = urllib.parse.urlparse(stripped)
+        if parsed.netloc and parsed.netloc.lower() not in ("", "localhost"):
+            raise ValueError(f"Local file URLs with remote host are blocked: {stripped!r}")
+        local_path_str = urllib.request.url2pathname(parsed.path)
+        resolved = _validate_local_file_path(Path(local_path_str), allowed_root)
+        return resolved.as_uri(), None
+
     candidate = Path(stripped)
-    if candidate.exists() and candidate.is_file():
-        return candidate.resolve().as_uri(), None
+    try:
+        is_existing_file = candidate.exists() and candidate.is_file()
+    except OSError:
+        is_existing_file = False
+
+    if is_existing_file:
+        resolved = _validate_local_file_path(candidate, allowed_root)
+        return resolved.as_uri(), None
+
+    if not allow_raw_html:
+        raise ValueError("Raw HTML targets are blocked unless allow_raw_html=True.")
 
     tmp = tempfile.NamedTemporaryFile(
         mode="w",
@@ -121,6 +238,10 @@ async def capture_page_evidence(
     viewport: tuple[int, int] = (1280, 720),
     output_path: Path | None = None,
     wait_ms: int = 500,
+    *,
+    allowed_root: Path | None = None,
+    allow_localhost: bool = True,
+    allow_raw_html: bool = False,
 ) -> VisualEvidence:
     """Capture a screenshot, runtime errors, and deterministic DOM health metrics."""
     try:
@@ -131,9 +252,33 @@ async def capture_page_evidence(
             "pip install -e '.[visual]' && playwright install chromium"
         ) from exc
 
-    target_url, temp_html = _resolve_target_url(url_or_html)
+    target_url, temp_html = validate_visual_target(
+        url_or_html,
+        allowed_root=allowed_root,
+        allow_localhost=allow_localhost,
+        allow_raw_html=allow_raw_html,
+    )
     console_errors: list[str] = []
     failed_requests: list[str] = []
+
+    async def _route_guard(route: object) -> None:
+        req = getattr(route, "request", None)
+        req_url = getattr(req, "url", "") if req is not None else ""
+        req_lower = str(req_url).lower()
+        if req_lower.startswith(("data:", "blob:", "about:blank")):
+            await route.continue_()  # type: ignore[attr-defined]
+            return
+        try:
+            validate_visual_target(
+                str(req_url),
+                allowed_root=allowed_root,
+                allow_localhost=allow_localhost,
+                allow_raw_html=False,
+            )
+        except ValueError:
+            await route.abort()  # type: ignore[attr-defined]
+            return
+        await route.continue_()  # type: ignore[attr-defined]
 
     try:
         async with async_playwright() as p:
@@ -142,6 +287,8 @@ async def capture_page_evidence(
                 page = await browser.new_page(
                     viewport={"width": viewport[0], "height": viewport[1]}
                 )
+                if hasattr(page, "route"):
+                    await page.route("**/*", _route_guard)
                 page.on(
                     "console",
                     lambda msg: console_errors.append(msg.text)

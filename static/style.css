@@ -99,6 +99,7 @@ body {
   font-weight: 600;
   letter-spacing: 0.01em;
   border: 1px solid var(--border);
+  white-space: nowrap;
 }
 
 .badge-neutral {
@@ -145,6 +146,11 @@ body {
   }
 }
 
+.workspace > *,
+.main-grid > * {
+  min-width: 0;
+}
+
 .panel {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -153,6 +159,11 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+}
+
+.config-panel {
+  min-width: 0;
 }
 
 .panel-header {
@@ -195,6 +206,12 @@ body {
 .preset-pill:hover {
   border-color: var(--cyan);
   color: var(--cyan);
+}
+
+.preset-pill.active {
+  border-color: #10B981;
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--emerald);
 }
 
 .form-grid {
@@ -307,6 +324,7 @@ textarea {
 
 .inspector-panel {
   gap: 14px;
+  min-width: 0;
 }
 
 .branch-tabs {
@@ -356,6 +374,7 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .sub-header {
@@ -445,8 +464,11 @@ textarea {
   font-size: 11px;
   white-space: pre-wrap;
   word-break: break-word;
+  max-width: 100%;
   max-height: 200px;
+  overflow-x: auto;
   overflow-y: auto;
+  box-sizing: border-box;
   color: #d4d4d4;
 }
 
@@ -514,9 +536,11 @@ textarea {
   font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 1.5;
+  max-width: 100%;
   overflow-x: auto;
   max-height: 420px;
   overflow-y: auto;
+  box-sizing: border-box;
 }
 
 .diff-line {

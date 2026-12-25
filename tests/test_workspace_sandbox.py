@@ -20,11 +20,12 @@ from patchsight.sandbox import (
     NebiusMicroVMSandbox,
     SandboxSecurityError,
     SandboxUnavailableError,
+    _is_allowed_executable,
     build_sanitized_env,
     create_sandbox,
     parse_safe_command,
 )
-from patchsight.visual import compute_visual_diff_score
+from patchsight.visual import compute_visual_diff_score, validate_visual_target
 from patchsight.workspace import (
     RepoWorkspace,
     WorkspaceEditError,
@@ -87,6 +88,20 @@ def test_path_traversal_and_git_write_blocked(tmp_path: Path) -> None:
 
     with pytest.raises(WorkspaceSecurityError):
         ws.resolve_safe(".git/config", for_write=True)
+
+    with pytest.raises(WorkspaceSecurityError):
+        ws.resolve_safe(".git/config", for_write=False)
+
+    assert ws.resolve_safe(".git/config", for_write=False, allow_git_read=True).name == "config"
+
+    with pytest.raises(WorkspaceSecurityError):
+        ws.resolve_safe(r"\\evil-server\share\file.txt")
+
+    with pytest.raises(WorkspaceSecurityError):
+        ws.resolve_safe("app.py:hidden_stream")
+
+    with pytest.raises(WorkspaceSecurityError):
+        ws.resolve_safe("C:relative.py")
 
 
 def test_search_read_edit_and_git_diff(tmp_path: Path) -> None:
@@ -166,6 +181,25 @@ def test_worktree_branch_manager_non_git_fallback(tmp_path: Path) -> None:
         assert "x = 1" in (repo / "hello.py").read_text(encoding="utf-8")
     finally:
         mgr.cleanup_all()
+    assert not branch.exists()
+
+
+def test_overlay_dirty_files_handles_spaces(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    spaced = repo / "dir with spaces" / "my file.py"
+    spaced.parent.mkdir(parents=True, exist_ok=True)
+    spaced.write_text("answer = 42\n", encoding="utf-8")
+
+    mgr = WorktreeBranchManager(repo)
+    branch = mgr.create_branch("spaced")
+    try:
+        copied = branch / "dir with spaces" / "my file.py"
+        assert copied.is_file()
+        assert copied.read_text(encoding="utf-8") == "answer = 42\n"
+    finally:
+        mgr.cleanup_all()
+    assert not branch.exists()
 
 
 @pytest.mark.parametrize(
@@ -197,9 +231,14 @@ def test_build_sanitized_env_strips_secrets() -> None:
         "COMPOSIO_API_KEY": "comp_secret",
         "MY_CUSTOM_PASSWORD": "pw",
         "SAFE_VAR": "ok",
+        "RANDOM_HOST_VAR": "drop_me",
     }
-    clean = build_sanitized_env(dirty)
-    assert clean["SAFE_VAR"] == "ok"
+    clean = build_sanitized_env(dirty, extra_env={"EXTRA_OK": "yes", "EXTRA_TOKEN": "nope"})
+    assert clean["PATH"] == "/usr/bin"
+    assert clean["PYTHONDONTWRITEBYTECODE"] == "1"
+    assert clean["EXTRA_OK"] == "yes"
+    assert "SAFE_VAR" not in clean
+    assert "RANDOM_HOST_VAR" not in clean
     for leaked in (
         "NEBIUS_API_KEY",
         "OPENAI_API_KEY",
@@ -208,8 +247,17 @@ def test_build_sanitized_env_strips_secrets() -> None:
         "TAVILY_API_KEY",
         "COMPOSIO_API_KEY",
         "MY_CUSTOM_PASSWORD",
+        "EXTRA_TOKEN",
     ):
         assert leaked not in clean
+
+
+def test_is_allowed_executable_rejects_arbitrary_scripts_dir(tmp_path: Path) -> None:
+    fake_exe = tmp_path / "scripts" / "python3.99"
+    fake_exe.parent.mkdir(parents=True, exist_ok=True)
+    fake_exe.write_text("", encoding="utf-8")
+    assert _is_allowed_executable(str(fake_exe)) is False
+    assert _is_allowed_executable(sys.executable) is True
 
 
 @pytest.mark.asyncio
@@ -256,6 +304,9 @@ def test_docker_and_nebius_argv_and_auto_fallback(tmp_path: Path) -> None:
     docker = DockerSandbox(image="python:3.11-slim")
     argv = docker.build_docker_argv(tmp_path, ["pytest", "-q"])
     assert "--network=none" in argv
+    assert "--cap-drop=ALL" in argv
+    assert "--security-opt=no-new-privileges" in argv
+    assert "--pids-limit=128" in argv
     assert "--read-only" in argv
     assert "--memory=512m" in argv
     assert "--cpus=1" in argv
@@ -280,6 +331,39 @@ async def test_nebius_unavailable_raises_clear_error(tmp_path: Path) -> None:
     nebius = NebiusMicroVMSandbox(api_key="", project_id="")
     with pytest.raises(SandboxUnavailableError):
         await nebius.run(tmp_path, ["pytest", "-q"])
+
+
+def test_visual_target_validation_blocks_ssrf_and_lfi(tmp_path: Path) -> None:
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    ok_file = allowed / "index.html"
+    ok_file.write_text("<h1>hi</h1>", encoding="utf-8")
+    outside_file = tmp_path / "secret.html"
+    outside_file.write_text("secret", encoding="utf-8")
+
+    # Blocked targets
+    with pytest.raises(ValueError):
+        validate_visual_target("file:///etc/passwd", allowed_root=allowed)
+    with pytest.raises(ValueError):
+        validate_visual_target(outside_file.resolve().as_uri(), allowed_root=allowed)
+    with pytest.raises(ValueError):
+        validate_visual_target(ok_file.resolve().as_uri(), allowed_root=None)
+    with pytest.raises(ValueError):
+        validate_visual_target("http://169.254.169.254/latest/meta-data/")
+    with pytest.raises(ValueError):
+        validate_visual_target("http://10.0.0.1/admin")
+    with pytest.raises(ValueError):
+        validate_visual_target("http://192.168.1.1/")
+    with pytest.raises(ValueError):
+        validate_visual_target("http://127.0.0.1:8080/", allow_localhost=False)
+    with pytest.raises(ValueError):
+        validate_visual_target("<html><body>hi</body></html>", allow_raw_html=False)
+
+    # Allowed targets
+    url, tmp_html = validate_visual_target("http://localhost:3000", allow_localhost=True)
+    assert url == "http://localhost:3000" and tmp_html is None
+    file_url, tmp_html2 = validate_visual_target(ok_file.resolve().as_uri(), allowed_root=allowed)
+    assert file_url == ok_file.resolve().as_uri() and tmp_html2 is None
 
 
 def test_visual_diff_score_and_composio_missing_key(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -112,7 +112,7 @@ def fix(
     tavily: bool = typer.Option(True, "--tavily/--no-tavily", help="Enable Tavily web/doc search tool."),
     vision: bool = typer.Option(True, "--vision/--no-vision", help="Enable visual verification pass."),
     apply: bool = typer.Option(False, "--apply", help="Apply the winning verified patch to repo_path."),
-    trace_out: Path | None = typer.Option(None, "--trace-out", help="Optional JSONL trace output path."),
+    trace_out: Path | None = typer.Option(None, "--trace-out", help="JSON trajectory output path."),
     sft_out: Path | None = typer.Option(None, "--sft-out", help="Optional SFT dataset output path."),
     json_out: Path | None = typer.Option(None, "--json-out", help="Optional JSON output path for RepairReport."),
     open_pr: str | None = typer.Option(None, "--open-pr", help="Open a GitHub PR via Composio (format: owner/repo)."),
@@ -194,6 +194,8 @@ def fix(
             console.print(f"[green]Opened PR via Composio:[/green] {json.dumps(pr_result)[:300]}")
         except ComposioNotConfiguredError as exc:
             console.print(f"[red]PR creation skipped:[/red] {exc}")
+        except httpx.HTTPError as exc:
+            console.print(f"[red]PR creation failed:[/red] {exc.__class__.__name__}: {exc}")
 
     raise typer.Exit(code=0 if report.verified else 1)
 

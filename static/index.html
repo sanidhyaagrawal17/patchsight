@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PatchSight — Live Trajectory Inspector</title>
-  <link rel="stylesheet" href="/static/style.css?v=1.0" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%2310B981'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/style.css?v=1.1" />
 </head>
 <body>
   <header class="topbar">
@@ -57,30 +58,28 @@
 
         <label class="field">
           <span>Visual Spec <small class="muted">(optional)</small></span>
-          <textarea id="visualSpec" name="visual_spec" rows="2" placeholder="Expected layout, alignment, zero console errors..."></textarea>
+          <textarea id="visualSpec" name="visual_spec" rows="3" placeholder="Expected layout, alignment, zero console errors..."></textarea>
         </label>
 
-        <div class="two-col">
-          <label class="field">
-            <span>Provider</span>
-            <select id="providerSelect" name="provider">
-              <option value="nebius">Nebius Token Factory</option>
-              <option value="ollama">Ollama (Local)</option>
-              <option value="openrouter">OpenRouter</option>
-              <option value="openai_compat">OpenAI Compatible</option>
-            </select>
-          </label>
+        <label class="field">
+          <span>Provider</span>
+          <select id="providerSelect" name="provider">
+            <option value="nebius">Nebius Token Factory</option>
+            <option value="ollama">Ollama (Local)</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="openai_compat">OpenAI Compatible</option>
+          </select>
+        </label>
 
-          <label class="field">
-            <span>Model</span>
-            <select id="modelSelect" name="model">
-              <option value="nvidia/Nemotron-3.5-Super-VL">nvidia/Nemotron-3.5-Super-VL</option>
-              <option value="nvidia/Nemotron-3_5-Lightning">nvidia/Nemotron-3_5-Lightning</option>
-              <option value="deepseek-ai/DeepSeek-V4.1-Flash-1017">deepseek-ai/DeepSeek-V4.1-Flash-1017</option>
-              <option value="qwen2.5-coder:7b">ollama: qwen2.5-coder:7b</option>
-            </select>
-          </label>
-        </div>
+        <label class="field">
+          <span>Model</span>
+          <select id="modelSelect" name="model">
+            <option value="nvidia/Nemotron-3.5-Super-VL">nvidia/Nemotron-3.5-Super-VL</option>
+            <option value="nvidia/Nemotron-3_5-Lightning">nvidia/Nemotron-3_5-Lightning</option>
+            <option value="deepseek-ai/DeepSeek-V4.1-Flash-1017">deepseek-ai/DeepSeek-V4.1-Flash-1017</option>
+            <option value="qwen2.5-coder:7b">ollama: qwen2.5-coder:7b</option>
+          </select>
+        </label>
 
         <div class="toggles-row">
           <label class="toggle"><input id="enableBranching" type="checkbox" checked /> Branching (B=2)</label>
@@ -149,6 +148,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=1.0"></script>
+  <script src="/static/app.js?v=1.1"></script>
 </body>
 </html>

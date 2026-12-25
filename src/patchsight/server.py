@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from patchsight.config import Settings
@@ -17,6 +18,8 @@ from patchsight.models import RepairReport, RepairRequest
 from patchsight.sandbox import create_sandbox
 
 APP_VERSION = "0.1.0"
+MAX_STORED_RUNS = 50
+ALLOWED_SCREENSHOT_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 STATIC_DIR = Path(__file__).resolve().parents[2] / "static"
 
 EventCallback = Callable[[dict[str, Any]], Any]
@@ -31,8 +34,55 @@ def _default_agent_factory(settings: Settings, event_callback: EventCallback | N
 
 
 app = FastAPI(title="PatchSight", version=APP_VERSION)
-app.state.runs: dict[str, RepairReport] = {}
+app.state.runs: OrderedDict[str, RepairReport] = OrderedDict()
 app.state.agent_factory: AgentFactory = _default_agent_factory
+
+
+def _store_run(report: RepairReport) -> None:
+    """Store a run report in an LRU-bounded OrderedDict."""
+    runs: OrderedDict[str, RepairReport] = app.state.runs
+    runs[report.run_id] = report
+    runs.move_to_end(report.run_id)
+    while len(runs) > MAX_STORED_RUNS:
+        runs.popitem(last=False)
+
+
+def _validate_screenshot_path(request: RepairRequest) -> None:
+    """Validate optional screenshot_path is an allowed image inside repo_path."""
+    if not request.screenshot_path:
+        return
+    repo_root = Path(request.repo_path).resolve()
+    raw_shot = Path(request.screenshot_path)
+    shot_path = raw_shot.resolve() if raw_shot.is_absolute() else (repo_root / raw_shot).resolve()
+    if shot_path.suffix.lower() not in ALLOWED_SCREENSHOT_SUFFIXES:
+        raise HTTPException(
+            status_code=400,
+            detail="screenshot_path must have one of the allowed extensions: .png, .jpg, .jpeg, .webp.",
+        )
+    if not shot_path.is_relative_to(repo_root):
+        raise HTTPException(
+            status_code=400,
+            detail="screenshot_path must resolve within repo_path.",
+        )
+
+
+def _sanitize_error(exc: Exception) -> str:
+    """Return a concise, traceback-free error description for SSE clients."""
+    first_line = str(exc).splitlines()[0] if str(exc) else ""
+    msg = f"{exc.__class__.__name__}: {first_line}" if first_line else exc.__class__.__name__
+    return msg[:240]
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next: Callable[[Request], Any]) -> Response:
+    response: Response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'"
+    )
+    return response
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -62,12 +112,13 @@ async def index() -> FileResponse:
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
     settings = Settings()
+    sandbox = await asyncio.to_thread(create_sandbox, "auto")
     return {
         "status": "ok",
         "version": APP_VERSION,
         "default_provider": settings.default_provider,
         "primary_model": settings.nebius_primary_model,
-        "sandbox_backend": create_sandbox("auto").name,
+        "sandbox_backend": sandbox.name,
         "nebius_configured": bool(settings.nebius_api_key),
         "tavily_configured": bool(settings.tavily_api_key),
         "composio_configured": bool(settings.composio_api_key),
@@ -165,15 +216,17 @@ async def get_run(run_id: str) -> RepairReport:
 
 @app.post("/api/repair", response_model=RepairReport)
 async def repair(request: RepairRequest) -> RepairReport:
+    _validate_screenshot_path(request)
     settings = _build_settings(request)
     agent = app.state.agent_factory(settings, None)
     report: RepairReport = await agent.run(request)
-    app.state.runs[report.run_id] = report
+    _store_run(report)
     return report
 
 
 @app.post("/api/repair/stream")
 async def repair_stream(request: RepairRequest) -> StreamingResponse:
+    _validate_screenshot_path(request)
     settings = _build_settings(request)
     queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
 
@@ -187,7 +240,7 @@ async def repair_stream(request: RepairRequest) -> StreamingResponse:
         try:
             agent = app.state.agent_factory(settings, _event_callback)
             report: RepairReport = await agent.run(request)
-            app.state.runs[report.run_id] = report
+            _store_run(report)
             # Ensure run_completed is emitted even if a stub agent skipped it.
             await _on_event(
                 {
@@ -200,7 +253,7 @@ async def repair_stream(request: RepairRequest) -> StreamingResponse:
             await _on_event(
                 {
                     "type": "error",
-                    "error": f"{exc.__class__.__name__}: {exc}",
+                    "error": _sanitize_error(exc),
                 }
             )
         finally:

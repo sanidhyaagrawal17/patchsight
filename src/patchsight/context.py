@@ -67,14 +67,39 @@ def prune_conversation(
             prefix_end = idx + 1
             break
 
-    tail_start = max(prefix_end, len(messages) - max(0, keep_tail))
+    # Group messages after prefix into atomic units:
+    # each assistant message with tool_calls + all immediately following role=="tool" messages.
+    units: list[list[dict[str, Any]]] = []
+    idx = prefix_end
+    while idx < len(messages):
+        msg = dict(messages[idx])
+        if msg.get("role") == "assistant" and msg.get("tool_calls"):
+            unit = [msg]
+            idx += 1
+            while idx < len(messages) and messages[idx].get("role") == "tool":
+                unit.append(dict(messages[idx]))
+                idx += 1
+            units.append(unit)
+        else:
+            units.append([msg])
+            idx += 1
+
+    # Snap tail_start to a unit boundary so tail NEVER starts with an orphaned tool message.
+    target_tail = max(0, keep_tail)
+    tail_unit_idx = len(units)
+    tail_count = 0
+    while tail_unit_idx > 0 and tail_count < target_tail:
+        tail_unit_idx -= 1
+        tail_count += len(units[tail_unit_idx])
+
     prefix = [dict(m) for m in messages[:prefix_end]]
-    middle = [dict(m) for m in messages[prefix_end:tail_start]]
-    tail = [dict(m) for m in messages[tail_start:]]
+    middle_units = units[:tail_unit_idx]
+    tail = [m for unit in units[tail_unit_idx:] for m in unit]
 
     # Step 1: Compact stale middle tool outputs when over char budget.
-    if _total_chars(prefix + middle + tail) > max_chars_total:
-        for msg in middle:
+    middle_flat = [m for unit in middle_units for m in unit]
+    if _total_chars(prefix + middle_flat + tail) > max_chars_total:
+        for msg in middle_flat:
             if msg.get("role") == "tool" and isinstance(msg.get("content"), str):
                 content = msg["content"]
                 tool_name = str(msg.get("name") or "")
@@ -87,14 +112,24 @@ def prune_conversation(
                     else:
                         msg["content"] = compact_tool_output(content, max_chars=240)
 
-    # Step 2: Drop oldest middle messages until both message count and char budget fit.
+    # Step 2: Drop oldest whole units from middle until both message count (including notice)
+    # and char budget fit.
+    prefix_chars = _total_chars(prefix)
+    tail_chars = _total_chars(tail)
+    middle_msg_count = sum(len(u) for u in middle_units)
+    middle_chars = sum(_total_chars(u) for u in middle_units)
     dropped_count = 0
-    while middle and (
-        len(prefix) + len(middle) + len(tail) > max_messages
-        or _total_chars(prefix + middle + tail) > max_chars_total
-    ):
-        middle.pop(0)
-        dropped_count += 1
+
+    while middle_units:
+        notice_slot = 1 if dropped_count > 0 else 0
+        current_msg_count = len(prefix) + notice_slot + middle_msg_count + len(tail)
+        current_char_count = prefix_chars + middle_chars + tail_chars
+        if current_msg_count <= max_messages and current_char_count <= max_chars_total:
+            break
+        popped = middle_units.pop(0)
+        dropped_count += len(popped)
+        middle_msg_count -= len(popped)
+        middle_chars -= _total_chars(popped)
 
     result = list(prefix)
     if dropped_count > 0:
@@ -104,6 +139,7 @@ def prune_conversation(
                 "content": f"[Context pruned: {dropped_count} earlier intermediate messages omitted.]",
             }
         )
-    result.extend(middle)
+    for unit in middle_units:
+        result.extend(unit)
     result.extend(tail)
     return result

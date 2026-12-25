@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import difflib
 import fnmatch
+import os
 import re
 import shutil
+import stat
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Iterable
@@ -48,6 +51,27 @@ def _run_git(args: list[str], cwd: Path, *, input_bytes: bytes | None = None) ->
     )
 
 
+def _rmtree_force(path: Path) -> None:
+    """Remove a directory tree, clearing read-only bits (e.g. Windows .git/objects/*)."""
+
+    def _on_err(func: object, target: str, _exc: BaseException) -> None:
+        try:
+            os.chmod(target, stat.S_IWRITE)
+            if callable(func):
+                func(target)
+        except OSError:
+            pass
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_on_err)
+    else:
+        shutil.rmtree(path, onerror=_on_err)
+
+
+def _is_windows_drive_prefix(raw: str) -> bool:
+    return len(raw) >= 2 and raw[0].isalpha() and raw[1] == ":"
+
+
 class RepoWorkspace:
     """Sandboxed repository view with path-traversal protection and surgical editing."""
 
@@ -62,15 +86,29 @@ class RepoWorkspace:
         *,
         for_write: bool = False,
         allow_git_write: bool = False,
+        allow_git_read: bool = False,
     ) -> Path:
         """Resolve a relative path strictly inside ``self.root`` and block symlink escapes.
 
         Raises ``WorkspaceSecurityError`` on traversal attempts, external absolute paths,
-        null bytes, or writes inside ``.git/``.
+        UNC paths, Windows ADS / drive-relative paths, null bytes, or disallowed ``.git/`` access.
         """
         raw = str(rel_path)
         if "\x00" in raw:
             raise WorkspaceSecurityError(f"Null byte forbidden in path: {raw!r}")
+
+        if raw.startswith("\\\\") or raw.startswith("//"):
+            raise WorkspaceSecurityError(f"UNC paths are forbidden: {raw!r}")
+
+        has_drive = _is_windows_drive_prefix(raw)
+        if has_drive and (len(raw) == 2 or raw[2] not in ("\\", "/")):
+            raise WorkspaceSecurityError(f"Drive-relative paths are forbidden: {raw!r}")
+
+        rest = raw[2:] if has_drive else raw
+        if ":" in rest:
+            raise WorkspaceSecurityError(
+                f"Alternate data stream or colon syntax forbidden in path: {raw!r}"
+            )
 
         candidate_input = Path(raw)
         if candidate_input.is_absolute():
@@ -85,11 +123,15 @@ class RepoWorkspace:
                 f"Path escapes workspace root ({self.root}): {rel_path}"
             ) from exc
 
-        if for_write and not allow_git_write:
-            parts_lower = [part.lower() for part in rel.parts]
-            if ".git" in parts_lower:
+        parts_lower = [part.lower() for part in rel.parts]
+        if ".git" in parts_lower:
+            if for_write and not allow_git_write:
                 raise WorkspaceSecurityError(
                     f"Writes inside .git/ are forbidden: {rel_path}"
+                )
+            if not for_write and not allow_git_read:
+                raise WorkspaceSecurityError(
+                    f"Reads inside .git/ are forbidden: {rel_path}"
                 )
 
         return resolved
@@ -281,26 +323,54 @@ class WorktreeBranchManager:
 
     def _overlay_dirty_files(self, dest_dir: Path) -> None:
         """Copy uncommitted modifications and untracked files onto a detached worktree."""
-        proc = _run_git(["status", "--porcelain", "-uall"], cwd=self.base_repo)
+        proc = _run_git(["status", "--porcelain", "-z", "-uall"], cwd=self.base_repo)
         if proc.returncode != 0:
             return
 
-        for raw_line in proc.stdout.decode("utf-8", errors="replace").splitlines():
-            if len(raw_line) < 4:
+        dest_resolved = dest_dir.resolve()
+        entries = proc.stdout.decode("utf-8", errors="replace").split("\x00")
+        idx = 0
+        while idx < len(entries):
+            raw_entry = entries[idx]
+            idx += 1
+            if len(raw_entry) < 4:
                 continue
-            status = raw_line[:2]
-            entry = raw_line[3:].strip()
-            if " -> " in entry:
-                entry = entry.split(" -> ", 1)[1].strip()
+            status = raw_entry[:2]
+            entry = raw_entry[3:]
+            # In -z mode, rename/copy records are followed by the source path token.
+            if ("R" in status or "C" in status) and idx < len(entries):
+                idx += 1
             if not entry:
                 continue
 
             src = self.base_repo / entry
             dst = dest_dir / entry
+            try:
+                dst_resolved = dst.resolve()
+                if not dst_resolved.is_relative_to(dest_resolved):
+                    continue
+            except OSError:
+                continue
+
             if "D" in status and not src.exists():
                 if dst.is_file() or dst.is_symlink():
                     dst.unlink(missing_ok=True)
                 continue
+
+            if src.is_symlink():
+                try:
+                    if not src.resolve().is_relative_to(self.base_repo):
+                        continue
+                except OSError:
+                    continue
+
+            try:
+                src_resolved = src.resolve()
+                if not src_resolved.is_relative_to(self.base_repo):
+                    continue
+            except OSError:
+                continue
+
             if src.is_file():
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, dst)
@@ -315,7 +385,7 @@ class WorktreeBranchManager:
 
         if self._is_git_repo() and self._has_commits():
             # git worktree add requires the target directory not to exist or be empty
-            shutil.rmtree(temp_dir, ignore_errors=True)
+            _rmtree_force(temp_dir)
             proc = _run_git(
                 ["worktree", "add", "--detach", str(temp_dir), "HEAD"],
                 cwd=self.base_repo,
@@ -360,7 +430,7 @@ class WorktreeBranchManager:
             _run_git(["worktree", "remove", "--force", str(branch_path)], cwd=self.base_repo)
             _run_git(["worktree", "prune"], cwd=self.base_repo)
         if branch_path.exists():
-            shutil.rmtree(branch_path, ignore_errors=True)
+            _rmtree_force(branch_path)
 
     def cleanup_all(self) -> None:
         """Clean up all active branch workspaces."""

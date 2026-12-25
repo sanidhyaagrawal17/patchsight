@@ -182,13 +182,13 @@
       .join("");
   }
 
-  function renderScreenshot(container, payload, fallbackLabel) {
+  function renderScreenshot(container, payload, fallbackLabel, altText) {
     if (!payload || !payload.screenshot_b64) {
       container.innerHTML = escapeHtml(fallbackLabel);
       return;
     }
     const cleanB64 = String(payload.screenshot_b64).replace(/[^A-Za-z0-9+/=]/g, "");
-    container.innerHTML = `<img src="data:image/png;base64,${cleanB64}" alt="${escapeHtml(fallbackLabel)}" />`;
+    container.innerHTML = `<img src="data:image/png;base64,${cleanB64}" alt="${escapeHtml(altText || fallbackLabel)}" />`;
   }
 
   function renderVisualEvidence(branch) {
@@ -196,8 +196,8 @@
     const after = branch ? branch.visuals.after : null;
     const verification = branch ? branch.verification : null;
 
-    renderScreenshot(els.beforeShot, before, "No before screenshot");
-    renderScreenshot(els.afterShot, after, "No after screenshot");
+    renderScreenshot(els.beforeShot, before, "No before screenshot", "Before repair screenshot");
+    renderScreenshot(els.afterShot, after, "No after screenshot", "After repair screenshot");
 
     const active = after || before;
     const pills = [];
@@ -255,10 +255,20 @@
     const branch = state.activeBranchId ? state.branches[state.activeBranchId] : null;
     renderTimeline(branch);
     renderVisualEvidence(branch);
-    if (state.report && state.report.patch_diff) {
-      renderDiff(state.report.patch_diff);
-    } else if (branch && branch.patch_diff) {
+    if (branch && branch.patch_diff && branch.patch_diff.trim()) {
       renderDiff(branch.patch_diff);
+    } else if (
+      branch &&
+      state.report &&
+      state.report.winning_branch_id &&
+      state.report.winning_branch_id !== branch.branch_id
+    ) {
+      els.diffViewer.innerHTML = `<span class="muted">No patch generated on ${escapeHtml(branch.branch_id)} (winning patch is on ${escapeHtml(state.report.winning_branch_id)}).</span>`;
+      els.copyDiffBtn.disabled = true;
+    } else if (state.report && state.report.patch_diff) {
+      renderDiff(state.report.patch_diff);
+    } else {
+      renderDiff("");
     }
   }
 
@@ -351,6 +361,9 @@
     if (type === "error") {
       els.errorBanner.textContent = event.error || "Unknown error occurred.";
       els.errorBanner.classList.remove("hidden");
+      els.timeline.innerHTML = `<p class="empty-state">Run failed before completing.</p>`;
+      els.diffViewer.innerHTML = `<span class="muted">No patch generated.</span>`;
+      els.copyDiffBtn.disabled = true;
       setStatusBadge(els.telStatus, "error", "fail");
     }
   }
@@ -381,14 +394,21 @@
       els.presetRow.innerHTML = state.demos
         .map(
           (d, idx) =>
-            `<button type="button" class="preset-pill" data-demo-idx="${escapeHtml(idx)}">${escapeHtml(d.title)}</button>`
+            `<button type="button" class="preset-pill" aria-pressed="false" data-demo-idx="${escapeHtml(idx)}">${escapeHtml(d.title)}</button>`
         )
         .join("");
 
-      els.presetRow.querySelectorAll("[data-demo-idx]").forEach((btn) => {
+      const presetButtons = els.presetRow.querySelectorAll("[data-demo-idx]");
+      presetButtons.forEach((btn) => {
         btn.addEventListener("click", () => {
           const demo = state.demos[Number(btn.getAttribute("data-demo-idx"))];
           if (!demo) return;
+          presetButtons.forEach((other) => {
+            other.classList.remove("active");
+            other.setAttribute("aria-pressed", "false");
+          });
+          btn.classList.add("active");
+          btn.setAttribute("aria-pressed", "true");
           els.repoPath.value = demo.repo_path || "";
           els.testCommand.value = demo.test_command || "";
           els.problemStatement.value = demo.problem_statement || "";
@@ -458,6 +478,9 @@
       } else {
         els.errorBanner.textContent = String(err.message || err);
         els.errorBanner.classList.remove("hidden");
+        els.timeline.innerHTML = `<p class="empty-state">Run failed before completing.</p>`;
+        els.diffViewer.innerHTML = `<span class="muted">No patch generated.</span>`;
+        els.copyDiffBtn.disabled = true;
         setStatusBadge(els.telStatus, "error", "fail");
       }
     } finally {

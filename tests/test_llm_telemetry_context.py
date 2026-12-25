@@ -189,7 +189,60 @@ def test_prune_conversation_preserves_anchors_and_tail() -> None:
     assert pruned[0]["content"] == "You are PatchSight."
     assert pruned[1]["content"] == "Initial problem statement."
     assert [m["content"] for m in pruned[-6:]] == [f"TAIL_{i}" for i in range(6)]
-    assert len(pruned) <= 15  # may include one compact pruning marker message
+    assert len(pruned) <= 14
+
+
+def test_prune_conversation_no_orphaned_tool_messages_and_strict_budget() -> None:
+    messages: list[dict[str, object]] = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "problem"},
+    ]
+    for i in range(6):
+        call_id = f"call_{i}"
+        messages.append(
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": call_id,
+                        "type": "function",
+                        "function": {"name": "read_file", "arguments": "{}"},
+                    }
+                ],
+            }
+        )
+        messages.append(
+            {
+                "role": "tool",
+                "tool_call_id": call_id,
+                "name": "read_file",
+                "content": f"RESULT_{i}",
+            }
+        )
+
+    pruned = prune_conversation(messages, max_messages=9, max_chars_total=90000, keep_tail=5)
+    assert len(pruned) <= 9
+    assert pruned[0]["role"] == "system"
+    assert pruned[1]["role"] == "user"
+
+    # Verify zero orphaned tool messages and every assistant(tool_calls) has its matching tool reply
+    open_ids: set[str] = set()
+    for msg in pruned:
+        role = msg.get("role")
+        if role == "assistant" and msg.get("tool_calls"):
+            for tc in msg["tool_calls"]:  # type: ignore[index]
+                open_ids.add(tc["id"])
+        elif role == "tool":
+            tc_id = str(msg.get("tool_call_id"))
+            assert tc_id in open_ids, f"Orphaned tool message found: {msg}"
+            open_ids.remove(tc_id)
+    assert not open_ids, f"Unanswered tool_calls found: {open_ids}"
+
+
+def test_settings_nebius_ai_project_not_hardcoded() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.nebius_ai_project == ""
 
 
 def test_trajectory_recorder_json_and_sft_jsonl(tmp_path: Path) -> None:

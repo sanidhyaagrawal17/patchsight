@@ -13,12 +13,11 @@ Last Updated: 2026-12-25
 - [x] `w1-sandbox-ws`: `workspace.py`, `sandbox.py`, `visual.py`, `composio_pr.py`, `tests/test_workspace_sandbox.py`
 - [x] Wave 1 Verifier pass: **28/28 tests passing (`5.03s`)**, 0 security/honesty violations, committed on `main` (`c5943ff`)
 
-## Wave 2 — Agent Loop, CLI, GitHub Action & Web UI (Queued)
-- [ ] `src/patchsight/tools.py` & `src/patchsight/agent.py` (ReAct tool loop + fail-closed `finish` + visual check + optional `B=2` worktree rollback)
-- [ ] `src/patchsight/cli.py` (`patchsight fix|eval|serve|doctor`)
-- [ ] `Dockerfile` & `action.yml` (reusable GitHub Action for CI auto-fix PRs)
-- [ ] `src/patchsight/server.py` + `static/` (SSE live Tool-Call, Visual Diff & Cost Inspector UI)
-- [ ] Wave 2 Verifier pass (end-to-end mocked + live Nebius smoke test)
+## Wave 2 — Agent Loop, CLI, GitHub Action & Web UI (DONE — Commit `f0e0320`)
+- [x] `w2-agent`: `src/patchsight/tools.py`, `src/patchsight/agent.py`, `src/patchsight/visual.py` (`viewport` dict fix), `tests/test_agent_tools.py` (ReAct tool loop + fail-closed `finish` + multimodal visual check + adaptive `B=2` worktree rollback + SFT export)
+- [x] `w2-cli-ui`: `src/patchsight/cli.py` (`patchsight fix|eval|serve|doctor`), `Dockerfile`, `action.yml`, `src/patchsight/server.py`, `static/{index.html,style.css,app.js}`, `tests/test_cli_api.py`
+- [x] Wave 2 Verifier pass: caught & fixed SSE event contract mismatch (`"type"` + nested `turn`/`verification`/`report`/`usage`) + `cli.py` Rich escaping; **43/43 tests passing (`19.72s`)**, 0 security/XSS/honesty violations, committed on `main` (`f0e0320`)
+- [ ] Live Nebius smoke test (`patchsight doctor --live-check` once `NEBIUS_API_KEY` is added to `.env`)
 
 ## Wave 3 — 100-Task Multi-File + Visual Benchmark (Queued)
 - [ ] `evals/schema.py`, `evals/runner.py` (resumable JSONL + failure taxonomy + SWE-bench-Lite adapter)

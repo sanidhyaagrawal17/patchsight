@@ -124,15 +124,10 @@ def get_tool_schemas(
             "type": "function",
             "function": {
                 "name": "run_tests",
-                "description": "Run the verification test command inside the hardened sandbox.",
+                "description": "Run the configured verification test command inside the hardened sandbox.",
                 "parameters": {
                     "type": "object",
-                    "properties": {
-                        "command": {
-                            "type": "string",
-                            "description": "Optional override test command. Defaults to the repair request test_command.",
-                        }
-                    },
+                    "properties": {},
                     "required": [],
                 },
             },
@@ -338,10 +333,14 @@ class ToolDispatcher:
                 meta["edited_file"] = rel_path
 
             elif name == "run_tests":
-                cmd = args.get("command") or self.default_test_command
+                override_cmd = args.get("command")
+                if override_cmd is not None and str(override_cmd).strip():
+                    raise SandboxSecurityError(
+                        "run_tests does not allow overriding the configured verification command."
+                    )
                 sandbox_res = await self.sandbox.run(
                     self.workspace.root,
-                    cmd,
+                    self.default_test_command,
                     timeout_sec=self.sandbox_timeout_sec,
                 )
                 self.last_sandbox_result = sandbox_res
@@ -380,6 +379,9 @@ class ToolDispatcher:
                         url,
                         viewport=(width, height),
                         output_path=out_path,
+                        allowed_root=self.workspace.root,
+                        allow_localhost=True,
+                        allow_raw_html=False,
                     )
                     self.last_visual_evidence = evidence
                     self.captured_screenshots.append(evidence)

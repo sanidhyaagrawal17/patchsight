@@ -18,12 +18,11 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "typer>=0.12",
     "rich>=13.7",
-    "tavily-python>=0.5",
     "python-dotenv>=1.0",
 ]
 
 [project.optional-dependencies]
-visual = ["playwright>=1.45"]
+visual = ["playwright>=1.45", "pillow>=10.0"]
 nebius-sandbox = ["contree-sdk"]
 composio = ["composio-core"]
 dev = [

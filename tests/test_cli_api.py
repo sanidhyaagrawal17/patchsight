@@ -262,8 +262,120 @@ def test_static_frontend_assets_sanity() -> None:
     style_css = (REPO_ROOT / "static" / "style.css").read_text(encoding="utf-8")
     app_js = (REPO_ROOT / "static" / "app.js").read_text(encoding="utf-8")
 
-    assert "/static/style.css?v=" in index_html
-    assert "/static/app.js?v=" in index_html
+    assert "/static/style.css?v=1.1" in index_html
+    assert "/static/app.js?v=1.1" in index_html
+    assert 'rel="icon" type="image/svg+xml"' in index_html
+    assert "data:image/svg+xml" in index_html
     assert "#0a0a0a" in style_css.lower()
     assert "function escapeHtml(" in app_js
     assert "escapeHtml(" in app_js
+
+
+def test_api_security_headers() -> None:
+    client = TestClient(server.app)
+    for path in ("/", "/api/health"):
+        resp = client.get(path)
+        assert resp.status_code == 200
+        assert resp.headers.get("x-content-type-options") == "nosniff"
+        assert resp.headers.get("x-frame-options") == "DENY"
+        assert resp.headers.get("referrer-policy") == "no-referrer"
+        csp = resp.headers.get("content-security-policy", "")
+        assert "default-src 'self'" in csp
+        assert "img-src 'self' data:" in csp
+
+
+def test_runs_lru_eviction() -> None:
+    server.app.state.runs.clear()
+    original_factory = server.app.state.agent_factory
+    counter = 0
+
+    def _factory(_settings: Any, cb: Any) -> _StubAgent:
+        nonlocal counter
+        counter += 1
+        return _StubAgent(_make_stub_report(run_id=f"lru-{counter}", verified=True), cb)
+
+    server.app.state.agent_factory = _factory
+    try:
+        client = TestClient(server.app)
+        total = server.MAX_STORED_RUNS + 5
+        for i in range(total):
+            resp = client.post(
+                "/api/repair",
+                json={
+                    "repo_path": ".",
+                    "test_command": "pytest -q",
+                    "problem_statement": f"Bug {i}",
+                },
+            )
+            assert resp.status_code == 200
+
+        assert len(server.app.state.runs) == server.MAX_STORED_RUNS
+        assert "lru-1" not in server.app.state.runs
+        assert f"lru-{total}" in server.app.state.runs
+    finally:
+        server.app.state.agent_factory = original_factory
+
+
+def test_api_screenshot_path_validation(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    outside_img = tmp_path / "outside.png"
+    outside_img.write_bytes(b"fake")
+    bad_ext = repo / "notes.txt"
+    bad_ext.write_text("not an image", encoding="utf-8")
+
+    client = TestClient(server.app)
+
+    for endpoint in ("/api/repair", "/api/repair/stream"):
+        resp_escape = client.post(
+            endpoint,
+            json={
+                "repo_path": str(repo),
+                "test_command": "pytest -q",
+                "problem_statement": "Path escape test",
+                "screenshot_path": str(outside_img),
+            },
+        )
+        assert resp_escape.status_code == 400
+
+        resp_rel_escape = client.post(
+            endpoint,
+            json={
+                "repo_path": str(repo),
+                "test_command": "pytest -q",
+                "problem_statement": "Relative escape test",
+                "screenshot_path": "../outside.png",
+            },
+        )
+        assert resp_rel_escape.status_code == 400
+
+        resp_ext = client.post(
+            endpoint,
+            json={
+                "repo_path": str(repo),
+                "test_command": "pytest -q",
+                "problem_statement": "Bad extension test",
+                "screenshot_path": str(bad_ext),
+            },
+        )
+        assert resp_ext.status_code == 400
+
+
+def test_action_yml_has_no_direct_input_interpolation_in_run() -> None:
+    action_text = (REPO_ROOT / "action.yml").read_text(encoding="utf-8")
+    in_run_block = False
+    run_indent = 0
+    for lineno, line in enumerate(action_text.splitlines(), start=1):
+        stripped = line.lstrip()
+        indent = len(line) - len(stripped)
+        if in_run_block:
+            if stripped and indent <= run_indent:
+                in_run_block = False
+            else:
+                assert "${{ inputs." not in line, f"Unsafe input interpolation at line {lineno}: {line}"
+                assert "${{ github.action_path }}" not in line, f"Unsafe action_path interpolation at line {lineno}: {line}"
+        if stripped.startswith("run: |"):
+            in_run_block = True
+            run_indent = indent
+    assert "PATCH_DIFF_{uuid.uuid4().hex}" in action_text
+    assert "patch_diff<<EOF" not in action_text
