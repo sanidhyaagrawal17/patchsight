@@ -35,7 +35,16 @@ Last Updated: 2026-12-25
 - [x] `w4-verifier-ship`: Pre-ship security/hygiene audit (`0` secrets across 239 files, `75/75` pytest), created public `https://github.com/sanidhyaagrawal17/patchsight`, fixed 3 Ubuntu CI nuances, verified **GitHub Actions CI GREEN** (Run `51811354503`), added PatchSight to `sanidhyaagrawal17/sanidhyaagrawal17` Profile README (`3267d5b`)
 - [x] `w4-portfolio-hygiene`: De-hackathonized `D:\fixpilot-ai` (`227a832`), set `portal-bridge` live AWS API GW homepage, fixed `TrustDesk` & `netpass-gateway` entries in Profile README (`2d7ff64`)
 
-## Wave 5 — Devpost Media & Final Submission (Next)
-- [ ] Capture 3–4 clean Web UI screenshots (3:2 ratio) for Devpost gallery
-- [ ] Record ≤3-minute YouTube demo video with audio walkthrough
-- [ ] Fill Devpost submission form & 1-click pin `patchsight` on `github.com/sanidhyaagrawal17`
+## Pre-Submission Hardening Wave (DONE — Commits `4cfb7ca`, `c999eac`)
+- [x] Full 4-specialist pre-submission audit (`qa-tester-v2`, `code-auditor-v2`, `sec-auditor-v2`, `vis-auditor-v2`): 0 P0; flagged visual demo `/favicon.ico` 404, `Dockerfile` `README.md` + default `CMD`, CI `permissions`, `action.yml` Playwright/fence, SSE queue bound, server token auth, `1024px` breakpoint, provider/topbar sync.
+- [x] Remediated all P1s (`4cfb7ca`) + closed `GET /api/runs` & `/api/runs/{run_id}` token auth + `button:focus-visible` + mobile `.sub-header` wrap (`c999eac`).
+- [x] 4-specialist final gate (`qa-tester-v4`, `code-auditor-v4`, `sec-auditor-v4`, `vis-auditor-v4`): **4/4 PASS (0 P0 / 0 P1)**, **`83/83` pytest passing**, GitHub Actions CI **GREEN** (`Run 51814138224`, `57s`).
+
+## Wave 5 — Devpost Media, Demo Video & Submission Kit (READY IN `D:\downloads\`)
+- [x] Wave 5A (`patchsight_01..04`, exact `1500x1000` 3:2 PNGs `<400 KB` in `D:\downloads\`): architecture infographic, Core-100/Stratified-30 benchmark chart, live Python repair (`16.88s`, `$0.0097`), live Node.js repair (`15.04s`, `$0.0111`); verified **4/4 PASS** (`qa/code/sec/vis-auditor-w5`).
+- [x] Wave 5B (`D:\downloads\`):
+  - `PatchSight_Demo_Video.mp4` (`1920x1080`, `30 fps`, H.264/AAC, `2:36.75 < 3:00`, `8.63 MB`, normalized `en-US-AndrewNeural` voiceover `-19.3 dB`, 2 authentic live Nebius Token Factory runs + slides)
+  - `PatchSight_YouTube_Thumbnail.png` (`1280x720` 16:9 PNG, `438 KB`)
+  - `PatchSight_Devpost_Submission_Kit.pdf` (4 pages, `167 KB`, zero `.md` in `D:\downloads\`, exact synced chapters `00:00 / 00:25 / 01:01 / 01:34 / 02:16`)
+  - Verified **4/4 PASS (0 P0 / 0 P1)** (`qa/code/sec/vis-auditor-w5b` + direct coordinator inspection).
+- [ ] Manual Final Launch (Before Mar 12, 2027 1:30 AM IST): Upload `PatchSight_Demo_Video.mp4` + thumbnail to YouTube -> submit Devpost draft (`32197-nebius-ai-builder-hackathon`) -> 1-click pin `patchsight` on `github.com/sanidhyaagrawal17`.
