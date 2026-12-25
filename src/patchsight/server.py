@@ -83,7 +83,8 @@ def _require_server_token(request: Request) -> None:
     if not expected:
         return
     auth_header = request.headers.get("authorization", "")
-    scheme, _, token = auth_header.partition(" ")
+    scheme, _, token = auth_header.strip().partition(" ")
+    token = token.strip()
     if scheme.lower() != "bearer" or not token or not hmac.compare_digest(token, expected):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
@@ -228,7 +229,8 @@ async def demos() -> list[dict[str, Any]]:
 
 
 @app.get("/api/runs")
-async def list_runs() -> list[dict[str, Any]]:
+async def list_runs(http_request: Request) -> list[dict[str, Any]]:
+    _require_server_token(http_request)
     summaries: list[dict[str, Any]] = []
     for report in reversed(list(app.state.runs.values())):
         summaries.append(
@@ -245,7 +247,8 @@ async def list_runs() -> list[dict[str, Any]]:
 
 
 @app.get("/api/runs/{run_id}")
-async def get_run(run_id: str) -> RepairReport:
+async def get_run(run_id: str, http_request: Request) -> RepairReport:
+    _require_server_token(http_request)
     report = app.state.runs.get(run_id)
     if report is None:
         raise HTTPException(status_code=404, detail=f"Run {run_id!r} not found.")

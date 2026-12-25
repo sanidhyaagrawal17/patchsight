@@ -20,7 +20,7 @@ def _make_stub_report(run_id: str = "hardening-run-1") -> RepairReport:
     usage = TokenUsage(prompt_tokens=10, cached_tokens=0, completion_tokens=5, total_tokens=15, cost_usd=0.0)
     branch = BranchResult(
         branch_id="branch-1",
-        strategy="minimal_fix",
+        strategy="minimal_surgical",
         verified=True,
         patch_diff="",
         files_modified=[],
@@ -122,6 +122,42 @@ def test_server_token_enforced_when_set(monkeypatch: Any) -> None:
                 assert ok.status_code == 200
     finally:
         server.app.state.agent_factory = original_factory
+
+
+def test_server_token_enforced_on_runs_endpoints(monkeypatch: Any) -> None:
+    secret = "ps-secret-token-runs"
+    monkeypatch.setenv("PATCHSIGHT_SERVER_TOKEN", secret)
+    report = _make_stub_report("runs-tok-1")
+    server._store_run(report)
+    client = TestClient(server.app)
+
+    for path in ("/api/runs", f"/api/runs/{report.run_id}"):
+        missing = client.get(path)
+        assert missing.status_code == 401
+        assert missing.json() == {"detail": "Unauthorized"}
+
+        wrong = client.get(path, headers={"Authorization": "Bearer wrong-token"})
+        assert wrong.status_code == 401
+
+        basic = client.get(path, headers={"Authorization": f"Basic {secret}"})
+        assert basic.status_code == 401
+
+    ok_list = client.get("/api/runs", headers={"Authorization": f"Bearer   {secret}  "})
+    assert ok_list.status_code == 200
+    assert any(item["run_id"] == report.run_id for item in ok_list.json())
+
+    ok_get = client.get(
+        f"/api/runs/{report.run_id}",
+        headers={"Authorization": f"  Bearer {secret}"},
+    )
+    assert ok_get.status_code == 200
+    assert ok_get.json()["run_id"] == report.run_id
+
+    missing_get = client.get(
+        "/api/runs/does-not-exist",
+        headers={"Authorization": f"Bearer {secret}"},
+    )
+    assert missing_get.status_code == 404
 
 
 def test_bounded_sse_queue_and_queue_full_resilience() -> None:

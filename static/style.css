@@ -259,7 +259,8 @@ select:focus {
 
 input:focus-visible,
 textarea:focus-visible,
-select:focus-visible {
+select:focus-visible,
+button:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 1px;
 }
@@ -384,6 +385,7 @@ textarea {
 
 .sub-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
