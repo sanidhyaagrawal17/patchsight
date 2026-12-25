@@ -15,6 +15,7 @@ from evals.schema import EvalResult, EvalTask
 from evals.suite_core100 import catalog
 from patchsight.llm_client import LLMResponse, ParsedToolCall
 from patchsight.models import TokenUsage
+from patchsight.sandbox import HardenedSubprocessSandbox
 from patchsight.workspace import _rmtree_force
 
 
@@ -243,6 +244,7 @@ def test_resumable_jsonl_checkpointing(tmp_path: Path, monkeypatch: pytest.Monke
         provider="nebius",
         model="mock-model",
         llm_client=mock_llm,  # type: ignore[arg-type]
+        sandbox=HardenedSubprocessSandbox(),
     )
     results = asyncio.run(runner.run_suite([task1, task2], out_jsonl))
     assert len(results) == 2
@@ -488,6 +490,7 @@ def test_concurrency_and_sft_export(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         provider="nebius",
         model="mock-model",
         llm_client=_PerTaskScriptedLLMClient(),  # type: ignore[arg-type]
+        sandbox=HardenedSubprocessSandbox(),
         concurrency=3,
         sft_output_path=sft_jsonl,
     )

@@ -367,8 +367,16 @@ def test_visual_target_validation_blocks_ssrf_and_lfi(tmp_path: Path) -> None:
 
 
 def test_visual_diff_score_and_composio_missing_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert compute_visual_diff_score(b"same", b"same") == 0.0
-    assert compute_visual_diff_score(b"aaaa" * 20, b"bbbb" * 20) > 0.0
+    import base64
+
+    red_png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+    )
+    blue_png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
+    )
+    assert compute_visual_diff_score(red_png, red_png) == 0.0
+    assert compute_visual_diff_score(red_png, blue_png) > 0.0
 
     body = format_pr_body(
         root_cause_summary="Off-by-one bug in loop.",
