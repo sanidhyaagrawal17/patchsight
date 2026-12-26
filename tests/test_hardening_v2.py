@@ -191,11 +191,13 @@ def test_cli_serve_warns_non_loopback_without_token(monkeypatch: Any) -> None:
     monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
 
     monkeypatch.delenv("PATCHSIGHT_SERVER_TOKEN", raising=False)
+    monkeypatch.setenv("PATCHSIGHT_ALLOW_UNAUTHENTICATED", "1")
     warn_res = runner.invoke(cli.app, ["serve", "--host", "0.0.0.0", "--port", "8080"])
     assert warn_res.exit_code == 0
     assert "Security warning" in warn_res.stdout
     assert "PATCHSIGHT_SERVER_TOKEN" in warn_res.stdout
 
+    monkeypatch.delenv("PATCHSIGHT_ALLOW_UNAUTHENTICATED", raising=False)
     local_res = runner.invoke(cli.app, ["serve", "--host", "127.0.0.1", "--port", "8080"])
     assert local_res.exit_code == 0
     assert "Security warning" not in local_res.stdout
@@ -204,6 +206,44 @@ def test_cli_serve_warns_non_loopback_without_token(monkeypatch: Any) -> None:
     authed_res = runner.invoke(cli.app, ["serve", "--host", "0.0.0.0", "--port", "8080"])
     assert authed_res.exit_code == 0
     assert "Security warning" not in authed_res.stdout
+    assert len(calls) == 3
+
+
+def test_serve_refuses_non_loopback_without_token(monkeypatch: Any) -> None:
+    import uvicorn
+
+    calls: list[tuple[Any, dict[str, Any]]] = []
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
+    monkeypatch.delenv("PATCHSIGHT_SERVER_TOKEN", raising=False)
+    monkeypatch.delenv("PATCHSIGHT_ALLOW_UNAUTHENTICATED", raising=False)
+
+    result = runner.invoke(cli.app, ["serve", "--host", "0.0.0.0"])
+    assert result.exit_code == 2
+    assert "PATCHSIGHT_SERVER_TOKEN" in result.stdout
+    assert len(calls) == 0
+
+
+def test_serve_allows_non_loopback_with_token_or_opt_in(monkeypatch: Any) -> None:
+    import uvicorn
+
+    calls: list[tuple[Any, dict[str, Any]]] = []
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
+
+    # (a) --host 0.0.0.0 with PATCHSIGHT_SERVER_TOKEN=secret
+    monkeypatch.setenv("PATCHSIGHT_SERVER_TOKEN", "secret")
+    monkeypatch.delenv("PATCHSIGHT_ALLOW_UNAUTHENTICATED", raising=False)
+    res_token = runner.invoke(cli.app, ["serve", "--host", "0.0.0.0"])
+    assert res_token.exit_code == 0
+
+    # (b) --host 0.0.0.0 --allow-unauthenticated without token
+    monkeypatch.delenv("PATCHSIGHT_SERVER_TOKEN", raising=False)
+    res_opt_in = runner.invoke(cli.app, ["serve", "--host", "0.0.0.0", "--allow-unauthenticated"])
+    assert res_opt_in.exit_code == 0
+
+    # (c) --host 127.0.0.1 without token
+    res_local = runner.invoke(cli.app, ["serve", "--host", "127.0.0.1"])
+    assert res_local.exit_code == 0
+
     assert len(calls) == 3
 
 

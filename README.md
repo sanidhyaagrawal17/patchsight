@@ -152,8 +152,10 @@ Build and run the bundled container:
 
 ```bash
 docker build -t patchsight .
-docker run --rm -p 8000:8000 --env-file .env patchsight
+docker run --rm -p 8000:8000 --env-file .env -e PATCHSIGHT_SERVER_TOKEN=your_secret_token patchsight
 ```
+
+For isolated local demos only, you can opt out of Bearer authentication with `--allow-unauthenticated` (or `PATCHSIGHT_ALLOW_UNAUTHENTICATED=1`).
 
 ---
 
@@ -193,6 +195,7 @@ All metrics below come directly from raw JSONL logs in `evals/results/`. See **[
 - **Docker Isolation**: Container runs enforce `--network=none`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`, `--pids-limit=128`, `--memory=512m`, `--cpus=1`, and a read-only root filesystem.
 - **Workspace Containment**: File reads, writes, and optional `screenshot_path` inputs block path traversal, UNC paths, alternate data streams, null bytes, and unauthorized `.git/` access.
 - **API Hardening**: Responses set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a strict Content Security Policy. In-memory run history is LRU-bounded.
+- **Non-Loopback Bind Guard**: `patchsight serve` fails closed (exit code `2`) when binding to a non-loopback host (e.g., `0.0.0.0`) unless `PATCHSIGHT_SERVER_TOKEN` is configured (or `--allow-unauthenticated` / `PATCHSIGHT_ALLOW_UNAUTHENTICATED=1` is explicitly passed for isolated local demos).
 - **CI Workflow Safety**: `action.yml` avoids direct `${{ inputs.* }}` interpolation in shell blocks and uses randomized heredoc delimiters.
 
 ---

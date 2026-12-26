@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from patchsight.config import Settings
-from patchsight.context import prune_conversation, strip_old_images
+from patchsight.context import prune_conversation
 from patchsight.doc_search import AsyncTavilySearch
 from patchsight.llm_client import (
     LLMClient,
@@ -353,7 +353,7 @@ class PatchSightAgent:
                 failure_reason = budget_err
                 break
 
-            pruned = strip_old_images(prune_conversation(messages), keep_last_n=1)
+            pruned = prune_conversation(messages)
             try:
                 resp = await client.chat(
                     pruned,
@@ -675,6 +675,7 @@ class PatchSightAgent:
             enable_branching=request.enable_branching,
         )
 
+        winner: BranchResult | None = None
         try:
             initial_before: VisualEvidence | None = None
             if request.enable_vision:

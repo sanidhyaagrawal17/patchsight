@@ -286,12 +286,30 @@ def serve(
     host: str = typer.Option("127.0.0.1", "--host", help="Bind host."),
     port: int = typer.Option(8000, "--port", help="Bind port."),
     reload: bool = typer.Option(False, "--reload", help="Enable auto-reload for development."),
+    allow_unauthenticated: bool = typer.Option(
+        False,
+        "--allow-unauthenticated",
+        help="Allow binding to a non-loopback host without PATCHSIGHT_SERVER_TOKEN.",
+    ),
 ) -> None:
     """Launch the PatchSight FastAPI server and Live Trajectory Inspector UI."""
     import uvicorn
 
     loopback_hosts = {"127.0.0.1", "localhost", "::1"}
+    env_opt_in = os.environ.get("PATCHSIGHT_ALLOW_UNAUTHENTICATED", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
     if host.strip().lower() not in loopback_hosts and not os.environ.get("PATCHSIGHT_SERVER_TOKEN", "").strip():
+        if not (allow_unauthenticated or env_opt_in):
+            console.print(
+                "[bold red]Security error:[/bold red] Binding PatchSight server to non-loopback "
+                f"host [cyan]{host}[/cyan] requires [bold]PATCHSIGHT_SERVER_TOKEN[/bold]. "
+                "Set PATCHSIGHT_SERVER_TOKEN, or pass --allow-unauthenticated / "
+                "PATCHSIGHT_ALLOW_UNAUTHENTICATED=1 for isolated local demos."
+            )
+            raise typer.Exit(code=2)
         console.print(
             "[bold yellow]Security warning:[/bold yellow] Binding PatchSight server to non-loopback "
             f"host [cyan]{host}[/cyan] without [bold]PATCHSIGHT_SERVER_TOKEN[/bold] set. "
