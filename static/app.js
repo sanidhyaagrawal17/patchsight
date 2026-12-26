@@ -220,8 +220,13 @@
         `<span class="badge ${consoleErrs === 0 ? "badge-pass" : "badge-fail"}">Console errors: ${escapeHtml(consoleErrs)}</span>`
       );
       if (active.dom_metrics && typeof active.dom_metrics === "object") {
+        const formatDomMetricValue = (v) => {
+          if (Array.isArray(v)) return String(v.length);
+          if (v !== null && typeof v === "object") return JSON.stringify(v);
+          return String(v);
+        };
         Object.entries(active.dom_metrics).forEach(([k, v]) => {
-          pills.push(`<span class="badge badge-cyan">${escapeHtml(k)}: ${escapeHtml(String(v))}</span>`);
+          pills.push(`<span class="badge badge-cyan">${escapeHtml(k)}: ${escapeHtml(formatDomMetricValue(v))}</span>`);
         });
       }
     }

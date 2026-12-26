@@ -234,3 +234,52 @@ def test_static_ui_polish_v2() -> None:
     assert 'els.providerSelect.addEventListener("change"' in app_js
     assert 'els.modelSelect.addEventListener("change"' in app_js
     assert "renderBranchTabs();\n      renderActiveBranch();" in app_js
+
+
+def test_dom_metrics_array_formatting() -> None:
+    import shutil
+    import subprocess
+
+    app_js_path = REPO_ROOT / "static" / "app.js"
+    app_js = app_js_path.read_text(encoding="utf-8")
+
+    assert "Array.isArray(v)" in app_js
+    assert "String(v.length)" in app_js
+    assert "JSON.stringify(v)" in app_js
+
+    node = shutil.which("node")
+    assert node is not None, "node is required to verify static/app.js DOM metric formatting"
+
+    script = r"""
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[1], "utf8");
+const m = src.match(/const formatDomMetricValue = ([\s\S]*?\n        \});/);
+if (!m) {
+  throw new Error("formatDomMetricValue helper not found in static/app.js");
+}
+const formatDomMetricValue = eval("(" + m[1] + ")");
+const sample = {
+  clipped_elements: [],
+  overlapping_elements: [{ id: "a" }, { id: "b" }],
+  viewport: { w: 1280, h: 720 },
+  overflow_x: false,
+  scroll_width: 1280,
+};
+const rendered = Object.entries(sample).map(([k, v]) => `${k}: ${formatDomMetricValue(v)}`);
+console.log(JSON.stringify(rendered));
+"""
+    proc = subprocess.run(
+        [node, "-e", script, str(app_js_path)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    import json
+
+    rendered = json.loads(proc.stdout.strip())
+    assert "clipped_elements: 0" in rendered
+    assert "clipped_elements: " not in rendered
+    assert "overlapping_elements: 2" in rendered
+    assert 'viewport: {"w":1280,"h":720}' in rendered
+    assert "overflow_x: false" in rendered
+    assert "scroll_width: 1280" in rendered

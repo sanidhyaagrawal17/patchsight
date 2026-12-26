@@ -1,5 +1,5 @@
 # Progress Tracker — PatchSight
-Last Updated: 2026-12-25
+Last Updated: 2026-12-26
 
 ## Perks & Account Setup
 - [x] Devpost registered for Nebius AI Builder Hackathon (`nebiusaibuilderhackathon.devpost.com`, deadline Mar 12, 2027 1:30 AM IST)
@@ -51,3 +51,7 @@ Last Updated: 2026-12-25
   - Rebuilt with publication-grade bordered tables, right-aligned `tabular-nums`, zero orphan wraps, zero AI-dashboard widgets, zero personal names outside `sanidhyaagrawal17`, synced `1:53` / `41 cues` / `00:00 / 00:13 / 00:35 / 00:58 / 01:18` chapters, restored `04 Judge Q&A Prep` & 6-item `SUBMISSION CHECKLIST`.
   - Verified **4/4 PASS (0 P0 / 0 P1 / 0 P2)** (`qa/code/sec/vis-auditor-w12` + direct visual inspection).
 - [ ] Manual Final Launch (Before Mar 12, 2027 1:30 AM IST): Upload `PatchSight_Demo_Video.mp4` + thumbnail + `.srt` to YouTube as **`Public`** -> create & submit Devpost draft (`32197-nebius-ai-builder-hackathon`, pasting from PDF kit, selecting NVIDIA & Tavily partner prizes, answering live Step 4 feedback questions) -> 1-click pin `patchsight` on `github.com/sanidhyaagrawal17`.
+
+## Wave 13 — Final Repo Polish, Matte Editorial Media & Kit Sync (DONE — 2026-12-26)
+- [x] `w13-code-fix`: Fixed empty-array `dom_metrics` pill rendering in `static/app.js` (`formatDomMetricValue`: `Array.isArray(v)` -> `String(v.length)`, object -> `JSON.stringify(v)`), added Node-backed regression test in `tests/test_hardening_v2.py` (**84/84 pytest passing**), documented Tavily `POST /search` endpoint and embedded `docs/images/{visual_ui_repair,core100_benchmarks}.png` in `README.md`.
+- [x] `w13-media-gallery-thumb`: Rebuilt matte `#09090B` Linear-editorial `PatchSight_YouTube_Thumbnail.png` (`1280x720`) + 5 exact-3:2 (`1500x1000`) Devpost gallery PNGs (`patchsight_01..05_*.png`) with public footers and `84/84` test count, and synced `D:\downloads\PatchSight_Devpost_Submission_Kit.pdf` (`4 pages`, `VERIFICATION_PASSED=True`).

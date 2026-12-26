@@ -18,9 +18,17 @@ Key capabilities:
 
 - **Parallel Branch Synthesis (`B=2`)**: Explores competing repair strategies (`minimal_surgical` vs. `alternative_root_cause`) in isolated git worktrees and selects the first verified patch.
 - **Vision-Language Verification**: Captures `1280x720` screenshots with Playwright and evaluates layout, clipping, overflow, and console errors using `nvidia/Nemotron-3.5-Super-VL`.
-- **Live Doc Grounding**: Queries Tavily when API usage or version behavior is uncertain, reducing hallucinated fixes.
+- **Live Doc Grounding**: Calls the **Tavily Search API (`POST /search`)** at runtime when API usage or version behavior is uncertain, reducing hallucinated fixes.
 - **3-Tier Sandboxed Execution**: Auto-selects Nebius microVM (`contree-sdk`), hardened Docker, or allowlisted local subprocess execution with stripped environment secrets.
 - **Real-Time Trajectory UI**: FastAPI + SSE web interface for streaming branch progress, turn thoughts, diffs, token usage, and cost.
+
+---
+
+## Visual Preview
+
+![Live Playwright Visual UI Repair](docs/images/visual_ui_repair.png)
+
+![Core-100 and Cross-Model Benchmarks](docs/images/core100_benchmarks.png)
 
 ---
 
@@ -54,6 +62,7 @@ PatchSight connects directly to the OpenAI-compatible **Nebius Token Factory** e
 - **Fast Routing / Utility Model**: `nvidia/Nemotron-3_5-Lightning`
 - **Coder Model**: `deepseek-ai/DeepSeek-V4.1-Flash-1017`
 - **MicroVM Sandbox Adapter**: `contree-sdk` (install via `pip install -e ".[nebius-sandbox]"`, requires `NEBIUS_API_KEY` and `NEBIUS_AI_PROJECT`)
+- **Live Doc Grounding**: Calls the **Tavily Search API (`POST /search`)** endpoint using `TAVILY_API_KEY` for runtime documentation retrieval.
 
 Create a `.env` file from `.env.example`:
 
