@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ProviderName = Literal["nebius", "ollama", "openrouter", "openai_compat"]
@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     nebius_primary_model: str = "nvidia/Nemotron-3.5-Super-VL"
     nebius_fast_model: str = "nvidia/Nemotron-3_5-Lightning"
     nebius_coder_model: str = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+
+    # Nebius Token Factory Sandboxes (ConTree)
+    contree_url: str = "https://api.tokenfactory.nebius.com/sandboxes"
+    sandbox_backend: str = Field(
+        default="auto",
+        validation_alias=AliasChoices("PATCHSIGHT_SANDBOX_BACKEND", "sandbox_backend"),
+    )
+    contree_python_image: str = "python:3.12-slim"
+    contree_node_image: str = "node:20-slim"
 
     # Local Ollama
     ollama_base_url: str = "http://localhost:11434/v1"

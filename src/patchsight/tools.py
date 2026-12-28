@@ -350,6 +350,7 @@ class ToolDispatcher:
                 timeout_note = " (TIMED OUT)" if sandbox_res.timed_out else ""
                 parts = [
                     f"TEST STATUS: {status_label}{timeout_note}",
+                    f"BACKEND: {sandbox_res.backend}",
                     f"EXIT CODE: {sandbox_res.exit_code}",
                     f"COMMAND: {sandbox_res.command}",
                     f"DURATION_MS: {sandbox_res.duration_ms}",

@@ -1,5 +1,5 @@
 # Progress Tracker — PatchSight
-Last Updated: 2026-12-26
+Last Updated: 2026-12-28
 
 ## Perks & Account Setup
 - [x] Devpost registered for Nebius AI Builder Hackathon (`nebiusaibuilderhackathon.devpost.com`, deadline Mar 12, 2027 1:30 AM IST)
@@ -62,4 +62,11 @@ Last Updated: 2026-12-26
 - [x] `media-polish`: Re-recorded live Visual UI demo (`clipped_elements: 0`, `overlapping_elements: 0`, `broken_images: 0`), regenerated `ch05_bench_close` narration (`gemini-3.8-flash-tts` / `Charon`, `86 CI tests pass.`) & closing slide (`86/86 CI passing`), rebuilt `PatchSight_Demo_Video.mp4` (`1:52`, `6.73 MB`) + `.srt` (`41` cues), synced `patchsight_01_architecture_pipeline.png` (`86/86`) & `PatchSight_Devpost_Submission_Kit.pdf` (`86/86`, unbroken `deepseek-ai/DeepSeek-V4.1-Flash-1017` on Page 3).
 - [x] Wave 14 4-Validator Gate (`qa-w14`, `code-w14`, `sec-w14`, `vis-w14` + direct visual inspection): **4/4 PASS (`0` P0 / `0` P1)**, `gitleaks` **0 leaks** across 17 commits.
 - [x] YouTube Studio upload via Chrome DevTools: `https://youtu.be/D8c47OoRCXY` (`1:52`, HD processed, custom thumbnail, 41 English `.srt` subtitles published, checks passed, saved as **Unlisted** pending user review & flip to **Public**).
-- [ ] Devpost draft via Chrome DevTools (`32197-nebius-ai-builder-hackathon`): Paused on reCAPTCHA after clicking `Create project` — ready to fill Steps 1–4 and pause before final `Submit project` as soon as user completes reCAPTCHA.
+- [x] Devpost submission (`1367720`, `32197-nebius-ai-builder-hackathon`): Submitted and editable until Mar 11, 2027 12:00 PM PST.
+
+## Wave 15 — Live Nebius Token Factory ConTree MicroVM Integration & Hardening (DONE — 2026-12-28)
+- [x] `feat(sandbox): live Nebius Token Factory ConTree MicroVM integration & hardening`: Integrated and hardened live `nebius_microvm` sandbox path across `config.py`, `models.py`, `sandbox.py`, `agent.py`, `tools.py`, `cli.py`, `server.py`, `static/app.js`, `.env.example`, `README.md`, and `tests/test_workspace_sandbox.py`.
+- [x] Test & verification gate: **`101/101` pytest passing**, 4/4 specialist gate **PASS (`0` P0 / `0` P1)**.
+- [x] Live-verified `nebius_microvm` repairs: `examples/python_billing_bug` (`20.01s` / `$0.0057`), `examples/node_rate_limiter` (`40.47s` / `$0.0021`), `examples/pricing_card_overflow` (`12.82s` host auto-route).
+- [x] YouTube Demo Video live & **Public**: `https://youtu.be/8GCCW80M_n4` (personal channel `Sanidhya Agrawal`).
+- [x] Devpost submission confirmed: `1367720` (editable until Mar 11, 2027 12:00 PM PST).

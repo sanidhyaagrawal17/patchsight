@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ from rich.table import Table
 from patchsight.composio_pr import ComposioNotConfiguredError, create_github_pr
 from patchsight.config import Settings
 from patchsight.models import RepairReport, RepairRequest
-from patchsight.sandbox import DockerSandbox, create_sandbox
+from patchsight.sandbox import DockerSandbox, NebiusMicroVMSandbox, create_sandbox
 
 app = typer.Typer(
     name="patchsight",
@@ -52,6 +53,14 @@ def _render_report(report: RepairReport) -> None:
     modified_files = (
         ", ".join(winning_branch.files_modified) if winning_branch and winning_branch.files_modified else "none"
     )
+    sandbox_backend = "-"
+    if winning_branch and winning_branch.sandbox_result is not None:
+        sandbox_backend = winning_branch.sandbox_result.backend
+    else:
+        for branch in report.branches:
+            if branch.sandbox_result is not None:
+                sandbox_backend = branch.sandbox_result.backend
+                break
     status_style = "bold green" if report.verified else "bold red"
     status_text = f"[{status_style}]{'VERIFIED' if report.verified else report.status.upper()}[/{status_style}]"
 
@@ -61,6 +70,7 @@ def _render_report(report: RepairReport) -> None:
 
     table.add_row("Status", status_text)
     table.add_row("Provider / Model", f"{report.provider or '-'} / {report.model or '-'}")
+    table.add_row("Sandbox", sandbox_backend)
     table.add_row("Winning Branch", report.winning_branch_id or "none")
     table.add_row("Modified Files", modified_files)
     table.add_row(
@@ -111,6 +121,7 @@ def fix(
     branching: bool = typer.Option(True, "--branching/--no-branching", help="Enable parallel repair branching (B=2)."),
     tavily: bool = typer.Option(True, "--tavily/--no-tavily", help="Enable Tavily web/doc search tool."),
     vision: bool = typer.Option(True, "--vision/--no-vision", help="Enable visual verification pass."),
+    sandbox: str = typer.Option("auto", "--sandbox", help="Sandbox backend (auto, nebius_microvm, docker, subprocess)."),
     apply: bool = typer.Option(False, "--apply", help="Apply the winning verified patch to repo_path."),
     trace_out: Path | None = typer.Option(None, "--trace-out", help="JSON trajectory output path."),
     sft_out: Path | None = typer.Option(None, "--sft-out", help="Optional SFT dataset output path."),
@@ -138,6 +149,7 @@ def fix(
         enable_branching=branching,
         enable_tavily=tavily,
         enable_vision=vision,
+        sandbox_backend=sandbox,
     )
 
     agent = _build_agent(settings)
@@ -212,7 +224,8 @@ def doctor(
     playwright_installed = importlib.util.find_spec("playwright") is not None
     contree_installed = importlib.util.find_spec("contree_sdk") is not None
     docker_available = DockerSandbox().is_available()
-    auto_sandbox = create_sandbox("auto").name
+    auto_sandbox_obj = create_sandbox("auto", settings=settings)
+    auto_sandbox = auto_sandbox_obj.name
 
     nebius_key_set = bool(settings.nebius_api_key or os.environ.get("NEBIUS_API_KEY"))
     tavily_key_set = bool(settings.tavily_api_key or os.environ.get("TAVILY_API_KEY"))
@@ -248,6 +261,7 @@ def doctor(
     )
     table.add_row("NEBIUS_BASE_URL", "[cyan]info[/cyan]", settings.nebius_base_url)
     table.add_row("NEBIUS_AI_PROJECT", "[cyan]info[/cyan]", settings.nebius_ai_project)
+    table.add_row("CONTREE_URL", _format_bool_status(bool(settings.contree_url), "configured", "not set"), settings.contree_url or "not set")
     table.add_row(
         "TAVILY_API_KEY",
         _format_bool_status(tavily_key_set, "configured (masked)", "not set"),
@@ -279,6 +293,36 @@ def doctor(
                     console.print(f"[red]Live Nebius check failed:[/red] HTTP {resp.status_code}")
             except httpx.HTTPError as exc:
                 console.print(f"[red]Live Nebius check error:[/red] {exc.__class__.__name__}: {exc}")
+
+        if isinstance(auto_sandbox_obj, NebiusMicroVMSandbox) and auto_sandbox_obj.is_available():
+            async def _ping_contree() -> Any:
+                try:
+                    with tempfile.TemporaryDirectory(prefix="patchsight_doctor_") as tmp_dir:
+                        return await auto_sandbox_obj.run(
+                            Path(tmp_dir),
+                            ["python3", "--version"],
+                            timeout_sec=60,
+                        )
+                finally:
+                    await auto_sandbox_obj.aclose()
+
+            try:
+                ping_res = asyncio.run(_ping_contree())
+                ver_out = (ping_res.stdout or ping_res.stderr).strip().splitlines()[0] if (ping_res.stdout or ping_res.stderr).strip() else ""
+                if ping_res.passed:
+                    console.print(
+                        f"[green]Live ConTree MicroVM check OK:[/green] "
+                        f"{ver_out or 'python3 ok'} ({int(ping_res.duration_ms)}ms)"
+                    )
+                else:
+                    console.print(
+                        f"[red]Live ConTree MicroVM check failed:[/red] "
+                        f"exit_code={ping_res.exit_code} {ver_out}"
+                    )
+            except Exception as exc:
+                console.print(
+                    f"[red]Live ConTree MicroVM check error:[/red] {exc.__class__.__name__}: {exc}"
+                )
 
 
 @app.command()

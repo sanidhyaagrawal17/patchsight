@@ -14,6 +14,7 @@
     branches: {},
     branchOrder: [],
     activeBranchId: null,
+    sandboxBackend: null,
     report: null,
     abortController: null,
     demos: [],
@@ -85,6 +86,7 @@
         verification: null,
         patch_diff: "",
         usage: null,
+        sandbox_backend: state.sandboxBackend || null,
       };
       state.branchOrder.push(branchId);
       if (!state.activeBranchId) {
@@ -100,6 +102,7 @@
     state.branches = {};
     state.branchOrder = [];
     state.activeBranchId = null;
+    state.sandboxBackend = null;
     state.report = null;
     els.errorBanner.classList.add("hidden");
     els.errorBanner.textContent = "";
@@ -150,7 +153,9 @@
 
   function renderTimeline(branch) {
     const turns = branch ? branch.turns : [];
-    els.turnCount.textContent = `${turns.length} turn${turns.length === 1 ? "" : "s"}`;
+    const backendLabel = (branch && branch.sandbox_backend) || state.sandboxBackend || "";
+    const backendSuffix = backendLabel ? ` · ${backendLabel}` : "";
+    els.turnCount.textContent = `${turns.length} turn${turns.length === 1 ? "" : "s"}${backendSuffix}`;
     if (turns.length === 0) {
       els.timeline.innerHTML = `<p class="empty-state">No turns recorded for this branch yet.</p>`;
       return;
@@ -294,6 +299,10 @@
     const type = event.type || "message";
     if (type === "run_started") {
       els.telModel.textContent = event.model || "-";
+      if (event.sandbox_backend) {
+        state.sandboxBackend = event.sandbox_backend;
+        setStatusBadge(els.healthBadge, `ok · ${event.sandbox_backend}`, "pass");
+      }
       setStatusBadge(els.telStatus, "running", "warn");
       return;
     }
@@ -338,6 +347,9 @@
       b.verified = Boolean(event.verified);
       b.status = b.verified ? "verified" : "failed";
       b.usage = event.usage || null;
+      if (event.sandbox_backend) {
+        b.sandbox_backend = event.sandbox_backend;
+      }
       renderBranchTabs();
       renderActiveBranch();
       return;
@@ -365,6 +377,9 @@
           }
           if (!local.verification && br.visual_verification) {
             local.verification = br.visual_verification;
+          }
+          if (br.sandbox_result && br.sandbox_result.backend) {
+            local.sandbox_backend = br.sandbox_result.backend;
           }
         });
       }

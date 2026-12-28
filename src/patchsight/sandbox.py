@@ -9,12 +9,17 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from patchsight.models import SandboxResult
+
+if TYPE_CHECKING:
+    from patchsight.config import Settings
 
 
 ALLOWED_EXECUTABLES: frozenset[str] = frozenset(
@@ -47,7 +52,62 @@ _SECRET_PREFIXES: tuple[str, ...] = (
     "OPENAI_",
     "TAVILY_",
     "COMPOSIO_",
+    "CONTREE_",
 )
+
+DEFAULT_CONTREE_URL = "https://api.tokenfactory.nebius.com/sandboxes"
+MAX_SANDBOX_STREAM_BYTES = 64 * 1024
+MAX_WORKSPACE_FILE_BYTES = 2 * 1024 * 1024
+MAX_WORKSPACE_FILES = 500
+MAX_WORKSPACE_TOTAL_BYTES = 20 * 1024 * 1024
+
+_WORKSPACE_EXCLUDED_DIRS: frozenset[str] = frozenset(
+    {
+        ".git",
+        "__pycache__",
+        ".pytest_cache",
+        "node_modules",
+        ".venv",
+        "venv",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".tox",
+    }
+)
+
+_WORKSPACE_EXCLUDED_FILENAMES: frozenset[str] = frozenset(
+    {
+        ".env",
+        ".npmrc",
+        ".pypirc",
+        ".netrc",
+        "credentials.json",
+        "service_account.json",
+        "id_rsa",
+        "id_ed25519",
+        "id_ecdsa",
+        "id_dsa",
+    }
+)
+
+_WORKSPACE_EXCLUDED_PREFIXES: tuple[str, ...] = (
+    ".env.",
+    "id_rsa.",
+    "id_ed25519.",
+    "id_ecdsa.",
+    "id_dsa.",
+)
+
+_WORKSPACE_EXCLUDED_SUFFIXES: tuple[str, ...] = (
+    ".pem",
+    ".key",
+    ".p12",
+    ".pfx",
+    ".jks",
+    ".kdbx",
+)
+
+_INLINE_CODE_FLAGS: frozenset[str] = frozenset({"-c", "-e", "-k", "--eval", "--print"})
 
 
 class SandboxSecurityError(Exception):
@@ -243,6 +303,10 @@ class SandboxBackend(ABC):
         """Optional rollback hook."""
         return None
 
+    async def aclose(self) -> None:
+        """Optional async teardown hook for sandbox resources."""
+        return None
+
 
 class HardenedSubprocessSandbox(SandboxBackend):
     """Local hardened execution using ``create_subprocess_exec`` and stripped env."""
@@ -398,26 +462,228 @@ class DockerSandbox(SandboxBackend):
         )
 
 
+def normalize_posix_command(argv: list[str]) -> list[str]:
+    """Normalize a validated command argv for Linux/POSIX execution inside a MicroVM."""
+    if not argv:
+        raise SandboxSecurityError("Command argv list must not be empty.")
+
+    raw_exe = argv[0]
+    exe_name = Path(raw_exe.replace("\\", "/")).name.lower()
+    for ext in (".exe", ".cmd", ".bat"):
+        if exe_name.endswith(ext):
+            exe_name = exe_name[: -len(ext)]
+
+    if exe_name == "python" or exe_name.startswith("python"):
+        posix_exe = "python3"
+    elif exe_name == "pytest":
+        posix_exe = "pytest"
+    else:
+        posix_exe = exe_name
+
+    normalized: list[str] = [posix_exe]
+    prev = ""
+    for arg in argv[1:]:
+        if prev not in _INLINE_CODE_FLAGS and "\\" in arg:
+            if not arg.startswith("-"):
+                normalized.append(arg.replace("\\", "/"))
+            elif "=" in arg:
+                flag, value = arg.split("=", 1)
+                if flag not in _INLINE_CODE_FLAGS and "\\" in value:
+                    normalized.append(f"{flag}={value.replace(chr(92), '/')}")
+                else:
+                    normalized.append(arg)
+            else:
+                normalized.append(arg)
+        else:
+            normalized.append(arg)
+        prev = arg
+    return normalized
+
+
+def _is_excluded_workspace_file(name_lower: str) -> bool:
+    return (
+        name_lower in _WORKSPACE_EXCLUDED_FILENAMES
+        or name_lower.startswith(_WORKSPACE_EXCLUDED_PREFIXES)
+        or name_lower.endswith(_WORKSPACE_EXCLUDED_SUFFIXES)
+    )
+
+
+def collect_workspace_files(
+    workspace_dir: Path,
+    *,
+    max_file_bytes: int = MAX_WORKSPACE_FILE_BYTES,
+    max_files: int = MAX_WORKSPACE_FILES,
+    max_total_bytes: int = MAX_WORKSPACE_TOTAL_BYTES,
+) -> dict[str, bytes]:
+    """Safely collect regular text workspace files for upload to `/workspace`.
+
+    Excludes VCS/cache/virtualenv/dependency dirs, secret/private-key/credential files
+    (case-insensitive), binary/oversized files (>2 MB), aggregate caps, and any
+    symlinks/junctions or paths escaping `workspace_dir`.
+    """
+    root = Path(workspace_dir).resolve()
+    if not root.is_dir():
+        return {}
+
+    collected: dict[str, bytes] = {}
+    total_bytes = 0
+    limit_reached = False
+
+    def _walk(current: Path) -> None:
+        nonlocal total_bytes, limit_reached
+        if limit_reached:
+            return
+        try:
+            entries = sorted(current.iterdir(), key=lambda p: p.name)
+        except OSError:
+            return
+
+        for entry in entries:
+            if limit_reached:
+                return
+            name_lower = entry.name.lower()
+            if entry.is_symlink():
+                # Skip symlinks (even if internal) to avoid escape or duplicate uploads.
+                continue
+
+            try:
+                resolved = entry.resolve(strict=False)
+            except OSError:
+                continue
+            if not resolved.is_relative_to(root):
+                continue
+            try:
+                rel = resolved.relative_to(root)
+            except ValueError:
+                continue
+            if ".." in rel.parts:
+                continue
+
+            if entry.is_dir():
+                if name_lower in _WORKSPACE_EXCLUDED_DIRS:
+                    continue
+                _walk(entry)
+                continue
+
+            if not entry.is_file():
+                continue
+
+            if _is_excluded_workspace_file(name_lower):
+                continue
+
+            try:
+                size = entry.stat().st_size
+            except OSError:
+                continue
+            if size > max_file_bytes:
+                continue
+
+            try:
+                data = entry.read_bytes()
+            except OSError:
+                continue
+
+            # Skip binary files (null-byte heuristic).
+            if b"\x00" in data[:8192]:
+                continue
+
+            if len(collected) >= max_files or (total_bytes + len(data)) > max_total_bytes:
+                limit_reached = True
+                return
+
+            rel_posix = rel.as_posix()
+            collected[f"/workspace/{rel_posix}"] = data
+            total_bytes += len(data)
+
+    _walk(root)
+    return collected
+
+
+def _extract_stream_text(stream: Any, max_chars: int = MAX_SANDBOX_STREAM_BYTES) -> str:
+    """Safely decode a ConTree StreamRepr or string with an upper size cap."""
+    if stream is None or stream is Ellipsis:
+        return ""
+    if hasattr(stream, "as_text") and callable(stream.as_text):
+        text = stream.as_text() or ""
+    elif isinstance(stream, bytes):
+        text = stream.decode("utf-8", errors="replace")
+    else:
+        text = str(stream)
+
+    if len(text) > max_chars:
+        return text[:max_chars] + "\n...[truncated]"
+    return text
+
+
+def _extract_result_state(result: Any) -> tuple[int, bool]:
+    """Extract `(exit_code, timed_out)` safely from a ConTree InstanceResult."""
+    state = getattr(result, "state", None)
+    if state is not None and state is not Ellipsis:
+        raw_exit = getattr(state, "exit_code", None)
+        timed_out = getattr(state, "timed_out", False) is True
+        if isinstance(raw_exit, int) and not isinstance(raw_exit, bool):
+            return raw_exit, timed_out
+        return (-1, timed_out)
+
+    raw_exit = getattr(result, "exit_code", -1)
+    exit_code = raw_exit if (isinstance(raw_exit, int) and not isinstance(raw_exit, bool)) else -1
+    timed_out = getattr(result, "timed_out", False) is True
+    return exit_code, timed_out
+
+
 class NebiusMicroVMSandbox(SandboxBackend):
-    """Adapter for Nebius Sandboxes (``contree-sdk``) microVM execution."""
+    """Adapter for Nebius Token Factory Sandboxes (``contree-sdk``) microVM execution."""
 
     name: str = "nebius_microvm"
 
     def __init__(
         self,
-        image: str = "python:3.11-slim",
+        image: str = "python:3.12-slim",
+        *,
         api_key: str | None = None,
         project_id: str | None = None,
+        contree_url: str | None = None,
+        python_image: str | None = None,
+        node_image: str = "node:20-slim",
     ) -> None:
-        self.image = image
-        self.api_key = api_key or os.environ.get("NEBIUS_API_KEY", "")
-        self.project_id = project_id or os.environ.get("NEBIUS_AI_PROJECT", "")
+        self.python_image = python_image or image or "python:3.12-slim"
+        self.node_image = node_image or "node:20-slim"
+        self.image = self.python_image
+        self.api_key = os.environ.get("NEBIUS_API_KEY", "") if api_key is None else api_key
+        self.project_id = os.environ.get("NEBIUS_AI_PROJECT", "") if project_id is None else project_id
+        self.contree_url = (
+            os.environ.get("CONTREE_URL", DEFAULT_CONTREE_URL)
+            if contree_url is None
+            else contree_url
+        )
+        self._cache_lock = threading.Lock()
+        self._image_cache: dict[str, str] = {}
         self._checkpoints: dict[str, object] = {}
 
     def is_available(self) -> bool:
-        """Return True only when ``contree-sdk`` is installed and Nebius credentials are set."""
+        """Return True only when ``contree-sdk`` is installed and Nebius ConTree config is set."""
         has_sdk = importlib.util.find_spec("contree_sdk") is not None
-        return has_sdk and bool(self.api_key) and bool(self.project_id)
+        return (
+            has_sdk
+            and bool(self.api_key)
+            and bool(self.project_id)
+            and bool(self.contree_url)
+        )
+
+    def _select_runtime(self, posix_argv: list[str]) -> tuple[str, str]:
+        if posix_argv and posix_argv[0] in {"node", "npm", "npx"}:
+            return ("node", self.node_image)
+        return ("python", self.python_image)
+
+    @staticmethod
+    def _needs_pytest(posix_argv: list[str]) -> bool:
+        if not posix_argv:
+            return False
+        if posix_argv[0] == "pytest":
+            return True
+        if posix_argv[0] == "python3" and len(posix_argv) >= 3:
+            return posix_argv[1] == "-m" and posix_argv[2] == "pytest"
+        return False
 
     def build_session_config(
         self,
@@ -427,14 +693,174 @@ class NebiusMicroVMSandbox(SandboxBackend):
     ) -> dict[str, object]:
         """Build the structured payload used to invoke a Nebius microVM session."""
         argv = parse_safe_command(command)
+        posix_argv = normalize_posix_command(argv)
+        _runtime, image_ref = self._select_runtime(posix_argv)
         return {
-            "image": self.image,
+            "image": image_ref,
+            "contree_url": self.contree_url,
             "project_id": self.project_id,
             "workspace_dir": str(Path(workspace_dir).resolve()),
-            "command": argv,
+            "command": posix_argv,
             "timeout_sec": timeout_sec,
             "network_disabled": True,
         }
+
+    def _exec_remote(
+        self,
+        workspace_dir: Path,
+        command: list[str] | str,
+        timeout_sec: int = 30,
+        env: Mapping[str, str] | None = None,
+    ) -> SandboxResult:
+        import contree_sdk  # type: ignore[import-not-found]
+
+        argv = parse_safe_command(command)
+        posix_argv = normalize_posix_command(argv)
+        runtime, base_image_ref = self._select_runtime(posix_argv)
+        workspace_files = collect_workspace_files(workspace_dir)
+
+        sync_import_image = getattr(contree_sdk, "sync_import_image", None)
+        create_session = getattr(contree_sdk, "create_sync_sandbox_session", None)
+        session_cls = getattr(contree_sdk, "ContreeSession", None)
+        if create_session is None:
+            raise SandboxUnavailableError(
+                "Installed contree_sdk does not expose create_sync_sandbox_session."
+            )
+
+        t0 = time.perf_counter()
+
+        try:
+            # 1. Import & cache base runtime image UUID (thread-safe)
+            with self._cache_lock:
+                if runtime not in self._image_cache:
+                    if sync_import_image is not None:
+                        imported_uuid = sync_import_image(
+                            base_image_ref,
+                            url=self.contree_url,
+                            token=self.api_key,
+                            project=self.project_id,
+                        )
+                        self._image_cache[runtime] = str(imported_uuid)
+                    else:
+                        self._image_cache[runtime] = base_image_ref
+                target_image = self._image_cache[runtime]
+
+            # 2. Smart ConTree snapshot reuse: bootstrap pytest once on Python slim image (thread-safe)
+            if runtime == "python" and self._needs_pytest(posix_argv):
+                with self._cache_lock:
+                    if "python_pytest" not in self._image_cache:
+                        session_kwargs: dict[str, Any] = {
+                            "image": target_image,
+                            "url": self.contree_url,
+                            "token": self.api_key,
+                            "project": self.project_id,
+                            "network_enabled": True,
+                        }
+                        if session_cls is not None:
+                            session_kwargs["session_type"] = session_cls
+                        with create_session(**session_kwargs) as warmup_session:
+                            warm_res = warmup_session.run(
+                                "python3",
+                                args=("-m", "pip", "install", "-q", "--no-cache-dir", "pytest"),
+                                network_enabled=True,
+                                disposable=False,
+                                timeout=max(timeout_sec, 120),
+                                truncate_output_at=MAX_SANDBOX_STREAM_BYTES,
+                            )
+                            warm_exit, warm_timeout = _extract_result_state(warm_res)
+                            if warm_exit != 0 or warm_timeout:
+                                warm_err = _extract_stream_text(getattr(warm_res, "stderr", ""))
+                                raise SandboxUnavailableError(
+                                    f"Failed to bootstrap pytest in Nebius ConTree snapshot "
+                                    f"(exit_code={warm_exit}, timed_out={warm_timeout}): {warm_err[:300]}"
+                                )
+                            snapshot_uuid = getattr(warmup_session, "image_uuid", None)
+                            snapshot_str = (
+                                str(snapshot_uuid).strip()
+                                if snapshot_uuid is not None and snapshot_uuid is not Ellipsis
+                                else ""
+                            )
+                            if not snapshot_str:
+                                raise SandboxUnavailableError(
+                                    "Failed to bootstrap pytest in Nebius ConTree snapshot: "
+                                    "warmup session did not return a snapshot image_uuid."
+                                )
+                            self._image_cache["python_pytest"] = snapshot_str
+                    target_image = self._image_cache["python_pytest"]
+
+            # 3. Build sanitized Linux MicroVM environment (zero host secrets / Windows paths)
+            remote_env: dict[str, str] = {
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "PYTHONUNBUFFERED": "1",
+                "HOME": "/tmp",
+                "TMPDIR": "/tmp",
+                "LANG": "C.UTF-8",
+            }
+            if env:
+                for key, value in env.items():
+                    if not _is_secret_env_var(key):
+                        remote_env[key] = value
+
+            # 4. Execute untrusted command in disposable, network-isolated MicroVM
+            run_session_kwargs: dict[str, Any] = {
+                "image": target_image,
+                "url": self.contree_url,
+                "token": self.api_key,
+                "project": self.project_id,
+                "network_enabled": False,
+            }
+            if session_cls is not None:
+                run_session_kwargs["session_type"] = session_cls
+
+            with create_session(**run_session_kwargs) as session:
+                result = session.run(
+                    posix_argv[0],
+                    args=tuple(posix_argv[1:]),
+                    cwd="/workspace",
+                    env=remote_env,
+                    files=workspace_files or None,
+                    network_enabled=False,
+                    timeout=timeout_sec,
+                    disposable=True,
+                    truncate_output_at=MAX_SANDBOX_STREAM_BYTES,
+                )
+        except (SandboxSecurityError, SandboxUnavailableError):
+            raise
+        except Exception as exc:
+            is_timeout = isinstance(exc, TimeoutError) or (
+                "timeout" in type(exc).__name__.lower()
+                or "timedout" in type(exc).__name__.lower()
+            )
+            if is_timeout:
+                duration_ms = int((time.perf_counter() - t0) * 1000)
+                return SandboxResult(
+                    passed=False,
+                    exit_code=-1,
+                    stdout="",
+                    stderr=f"Nebius MicroVM sandbox timed out after {timeout_sec}s: {exc}",
+                    duration_ms=duration_ms,
+                    backend=self.name,
+                    command=" ".join(posix_argv),
+                    timed_out=True,
+                )
+            raise SandboxUnavailableError(
+                f"Nebius ConTree execution failed: {exc}"
+            ) from exc
+
+        exit_code, timed_out = _extract_result_state(result)
+        stdout = _extract_stream_text(getattr(result, "stdout", ""))
+        stderr = _extract_stream_text(getattr(result, "stderr", ""))
+        duration_ms = int((time.perf_counter() - t0) * 1000)
+        return SandboxResult(
+            passed=(exit_code == 0 and not timed_out),
+            exit_code=exit_code,
+            stdout=stdout,
+            stderr=stderr,
+            duration_ms=duration_ms,
+            backend=self.name,
+            command=" ".join(posix_argv),
+            timed_out=timed_out,
+        )
 
     async def run(
         self,
@@ -445,71 +871,84 @@ class NebiusMicroVMSandbox(SandboxBackend):
         if not await asyncio.to_thread(self.is_available):
             raise SandboxUnavailableError(
                 "NebiusMicroVMSandbox is unavailable. Install `contree-sdk` "
-                "(pip install -e '.[nebius-sandbox]') and configure NEBIUS_API_KEY "
-                "+ NEBIUS_AI_PROJECT with Nebius Sandboxes beta access enabled."
+                "(pip install -e '.[nebius-sandbox]') and configure NEBIUS_API_KEY, "
+                "NEBIUS_AI_PROJECT, and CONTREE_URL with Nebius Sandboxes beta access enabled."
             )
 
-        cfg = self.build_session_config(workspace_dir, command, timeout_sec)
-        argv: list[str] = cfg["command"]  # type: ignore[assignment]
         t0 = time.perf_counter()
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(
+                    self._exec_remote,
+                    Path(workspace_dir),
+                    command,
+                    timeout_sec,
+                    None,
+                ),
+                timeout=timeout_sec + 30,
+            )
+        except asyncio.TimeoutError:
+            duration_ms = int((time.perf_counter() - t0) * 1000)
+            try:
+                cmd_str = " ".join(normalize_posix_command(parse_safe_command(command)))
+            except SandboxSecurityError:
+                cmd_str = command if isinstance(command, str) else " ".join(command)
+            return SandboxResult(
+                passed=False,
+                exit_code=-1,
+                stdout="",
+                stderr=f"Nebius MicroVM sandbox timed out after {timeout_sec}s",
+                duration_ms=duration_ms,
+                backend=self.name,
+                command=cmd_str,
+                timed_out=True,
+            )
 
-        def _exec_remote() -> SandboxResult:
-            import contree_sdk  # type: ignore[import-not-found]
-
-            import_image = getattr(contree_sdk, "sync_import_image", None)
-            create_session = getattr(contree_sdk, "create_sandbox_session", None)
-            if create_session is None:
-                raise SandboxUnavailableError(
-                    "Installed contree_sdk does not expose create_sandbox_session."
-                )
-
-            base_img = import_image(self.image) if import_image else self.image
-            with create_session(
-                image=base_img,
-                api_key=self.api_key,
-                project=self.project_id,
-                timeout=timeout_sec,
-            ) as session:
-                if hasattr(session, "sync_dir"):
-                    session.sync_dir(str(workspace_dir), "/workspace")
-                result = session.run(argv, cwd="/workspace", timeout=timeout_sec)
-                stdout = getattr(result, "stdout", "") or ""
-                stderr = getattr(result, "stderr", "") or ""
-                exit_code = int(getattr(result, "exit_code", -1))
-                timed_out = bool(getattr(result, "timed_out", False))
-                duration_ms = int((time.perf_counter() - t0) * 1000)
-                return SandboxResult(
-                    passed=(exit_code == 0 and not timed_out),
-                    exit_code=exit_code,
-                    stdout=stdout,
-                    stderr=stderr,
-                    duration_ms=duration_ms,
-                    backend=self.name,
-                    command=" ".join(argv),
-                    timed_out=timed_out,
-                )
-
-        return await asyncio.to_thread(_exec_remote)
+    async def aclose(self) -> None:
+        with self._cache_lock:
+            self._image_cache.clear()
+            self._checkpoints.clear()
 
 
-def create_sandbox(preferred: str = "auto") -> SandboxBackend:
+def _build_nebius_sandbox(settings: Settings | None = None) -> NebiusMicroVMSandbox:
+    if settings is None:
+        return NebiusMicroVMSandbox()
+    return NebiusMicroVMSandbox(
+        api_key=settings.nebius_api_key if settings.nebius_api_key is not None else os.environ.get("NEBIUS_API_KEY", ""),
+        project_id=settings.nebius_ai_project or os.environ.get("NEBIUS_AI_PROJECT", ""),
+        contree_url=settings.contree_url or os.environ.get("CONTREE_URL", DEFAULT_CONTREE_URL),
+        python_image=settings.contree_python_image,
+        node_image=settings.contree_node_image,
+    )
+
+
+def create_sandbox(
+    preferred: str = "auto",
+    *,
+    settings: Settings | None = None,
+) -> SandboxBackend:
     """Instantiate the best available sandbox backend.
 
     ``auto`` order: Nebius microVM -> Docker -> HardenedSubprocessSandbox.
     """
-    choice = preferred.strip().lower()
+    choice = (preferred or "auto").strip().lower()
+    if choice == "auto" and settings is not None:
+        configured = (settings.sandbox_backend or "auto").strip().lower()
+        if configured and configured != "auto":
+            choice = configured
+
     if choice in {"nebius", "nebius_microvm"}:
-        return NebiusMicroVMSandbox()
+        return _build_nebius_sandbox(settings)
     if choice == "docker":
         return DockerSandbox()
     if choice in {"subprocess", "local"}:
         return HardenedSubprocessSandbox()
     if choice != "auto":
         raise ValueError(
-            f"Unknown sandbox backend {preferred!r}; expected auto, nebius, docker, or subprocess."
+            f"Unknown sandbox backend {preferred!r}; expected auto, nebius_microvm, docker, or subprocess."
         )
 
-    nebius = NebiusMicroVMSandbox()
+    nebius = _build_nebius_sandbox(settings)
     if nebius.is_available():
         return nebius
 

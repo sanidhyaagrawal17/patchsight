@@ -26,6 +26,8 @@ Key capabilities:
 
 ## Visual Preview
 
+**Demo Video:** [Watch PatchSight on YouTube](https://youtu.be/8GCCW80M_n4)
+
 ![Live Playwright Visual UI Repair](docs/images/visual_ui_repair.png)
 
 ![Core-100 and Cross-Model Benchmarks](docs/images/core100_benchmarks.png)
@@ -61,7 +63,7 @@ PatchSight connects directly to the OpenAI-compatible **Nebius Token Factory** e
 - **Primary VL Model**: `nvidia/Nemotron-3.5-Super-VL`
 - **Fast Routing / Utility Model**: `nvidia/Nemotron-3_5-Lightning`
 - **Coder Model**: `deepseek-ai/DeepSeek-V4.1-Flash-1017`
-- **MicroVM Sandbox Adapter**: `contree-sdk` (install via `pip install -e ".[nebius-sandbox]"`, requires `NEBIUS_API_KEY` and `NEBIUS_AI_PROJECT`)
+- **MicroVM Sandbox Adapter**: `contree-sdk` (install via `pip install -e ".[nebius-sandbox]"`, requires `NEBIUS_API_KEY`, `NEBIUS_AI_PROJECT`, and `CONTREE_URL=https://api.tokenfactory.nebius.com/sandboxes`)
 - **Live Doc Grounding**: Calls the **Tavily Search API (`POST /search`)** endpoint using `TAVILY_API_KEY` for runtime documentation retrieval.
 
 Create a `.env` file from `.env.example`:
@@ -70,6 +72,7 @@ Create a `.env` file from `.env.example`:
 NEBIUS_API_KEY=your_nebius_api_key
 NEBIUS_BASE_URL=https://api.tokenfactory.nebius.com/v1/
 NEBIUS_AI_PROJECT=your_nebius_project_id
+CONTREE_URL=https://api.tokenfactory.nebius.com/sandboxes
 TAVILY_API_KEY=your_tavily_api_key
 # Optional: automated GitHub PR creation
 COMPOSIO_API_KEY=your_composio_api_key
@@ -96,20 +99,29 @@ playwright install chromium
 
 ### CLI
 
-Check configured providers, masked API keys, and available sandbox backends:
+Check configured providers, masked API keys, and available sandbox backends (add `--live-check` to verify both Nebius Token Factory HTTP 200 and live ConTree MicroVM connectivity):
 
 ```bash
-patchsight doctor
+patchsight doctor --live-check
 ```
 
-Run an autonomous repair against a repository:
+Run an autonomous repair against a repository (use `--sandbox auto|nebius_microvm|docker|subprocess` to select the execution tier):
 
 ```bash
 patchsight fix ./examples/python_billing_bug \
   --test-cmd "pytest -q" \
+  --sandbox auto \
   --problem "Invoice total calculation drops fractional tax cents across pricing.py and formatter.py when discount coupons are applied." \
   --json-out report.json
 ```
+
+Tier-1 `nebius_microvm` is **live-verified** on Nebius Token Factory Sandboxes Beta (`python:3.12-slim` copy-on-write `pytest` snapshot + `node:20-slim`, `network_enabled=False`, `disposable=True`):
+
+- `examples/python_billing_bug`: verified in `nebius_microvm` in `20.01s` (`5` turns, `$0.0057`)
+- `examples/node_rate_limiter`: verified in `nebius_microvm` in `40.47s` (`6` turns, `$0.0021`)
+- Visual UI / Playwright suites automatically route to the host sandbox under `--sandbox auto` (`examples/pricing_card_overflow` verified in `12.82s`)
+
+CI status: `101` automated tests passing.
 
 Start the live trajectory web server:
 

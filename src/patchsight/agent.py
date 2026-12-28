@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import inspect
 import json
@@ -31,7 +32,7 @@ from patchsight.models import (
     VisualEvidence,
     VisualVerification,
 )
-from patchsight.sandbox import SandboxBackend, create_sandbox
+from patchsight.sandbox import HardenedSubprocessSandbox, SandboxBackend, create_sandbox
 from patchsight.telemetry import TrajectoryRecorder
 from patchsight.tools import ToolDispatcher, get_tool_schemas
 from patchsight.visual import capture_page_evidence
@@ -138,6 +139,32 @@ def _format_initial_user_prompt(
     if prior_attempt_summary:
         parts.append(f"\nPrevious Failed Branch Summary:\n{prior_attempt_summary}")
     return "\n\n".join(parts)
+
+
+def _should_route_visual_to_host(request: RepairRequest) -> bool:
+    """Return True when a task requires local Chromium/Playwright browser execution."""
+    if request.enable_vision and (request.preview_url or request.visual_spec):
+        return True
+    cmd_lower = (request.test_command or "").lower()
+    return "playwright" in cmd_lower or "test_layout" in cmd_lower
+
+
+def _resolve_sandbox_backend(
+    settings_backend: str | None,
+    request_backend: str | None,
+) -> str:
+    """Resolve effective sandbox backend while preventing request-level downgrades."""
+    pinned = (settings_backend or "auto").strip().lower()
+    requested = (request_backend or "auto").strip().lower()
+    if pinned != "auto":
+        if requested != "auto" and requested != pinned:
+            logger.warning(
+                "Ignoring request sandbox_backend=%r because operator pinned sandbox_backend=%r.",
+                requested,
+                pinned,
+            )
+        return pinned
+    return requested
 
 
 def _summarize_failed_branch(branch: BranchResult) -> str:
@@ -620,6 +647,9 @@ class PatchSightAgent:
             verified=result.verified,
             files_modified=result.files_modified,
             failure_reason=result.failure_reason,
+            sandbox_backend=(
+                result.sandbox_result.backend if result.sandbox_result is not None else sandbox.name
+            ),
             usage=result.total_usage.model_dump(mode="json"),
         )
         return result, messages, hard_provider_error
@@ -639,16 +669,17 @@ class PatchSightAgent:
         model = self.settings.resolve_model(provider, request.model)
 
         owns_client = self._injected_llm is None
-        client = self._injected_llm or LLMClient(
-            settings=self.settings,
-            provider=provider,
-            model=model,
+        owns_sandbox = self._injected_sandbox is None
+        owns_tavily = (
+            self._injected_tavily is None
+            and request.enable_tavily
+            and bool(self.settings.tavily_api_key)
         )
-        sandbox = self._injected_sandbox or create_sandbox("auto")
-        owns_tavily = self._injected_tavily is None and request.enable_tavily and bool(self.settings.tavily_api_key)
-        tavily: AsyncTavilySearch | None = self._injected_tavily
-        if tavily is None and request.enable_tavily and self.settings.tavily_api_key:
-            tavily = AsyncTavilySearch(api_key=self.settings.tavily_api_key)
+
+        client: LLMClient | None = None
+        sandbox: SandboxBackend | None = None
+        tavily: AsyncTavilySearch | None = None
+        branch_mgr: WorktreeBranchManager | None = None
 
         recorder = TrajectoryRecorder(
             run_id=run_id,
@@ -657,7 +688,6 @@ class PatchSightAgent:
             problem_statement=request.problem_statement,
         )
 
-        branch_mgr = WorktreeBranchManager(request.repo_path)
         branches: list[BranchResult] = []
         total_usage = TokenUsage()
         any_hard_provider_error = False
@@ -667,16 +697,45 @@ class PatchSightAgent:
             else None
         )
 
-        await self._emit(
-            "run_started",
-            run_id=run_id,
-            provider=provider,
-            model=model,
-            enable_branching=request.enable_branching,
-        )
-
         winner: BranchResult | None = None
         try:
+            client = self._injected_llm or LLMClient(
+                settings=self.settings,
+                provider=provider,
+                model=model,
+            )
+            effective_backend = _resolve_sandbox_backend(
+                self.settings.sandbox_backend,
+                request.sandbox_backend,
+            )
+            if self._injected_sandbox is not None:
+                sandbox = self._injected_sandbox
+            elif effective_backend == "auto" and _should_route_visual_to_host(request):
+                logger.info(
+                    "Routing visual/Playwright task to host HardenedSubprocessSandbox under sandbox_backend='auto'."
+                )
+                sandbox = HardenedSubprocessSandbox()
+            else:
+                sandbox = await asyncio.to_thread(
+                    create_sandbox,
+                    effective_backend,
+                    settings=self.settings,
+                )
+
+            tavily = self._injected_tavily
+            if tavily is None and request.enable_tavily and self.settings.tavily_api_key:
+                tavily = AsyncTavilySearch(api_key=self.settings.tavily_api_key)
+
+            branch_mgr = WorktreeBranchManager(request.repo_path)
+
+            await self._emit(
+                "run_started",
+                run_id=run_id,
+                provider=provider,
+                model=model,
+                enable_branching=request.enable_branching,
+                sandbox_backend=sandbox.name,
+            )
             initial_before: VisualEvidence | None = None
             if request.enable_vision:
                 if request.screenshot_path:
@@ -772,11 +831,26 @@ class PatchSightAgent:
                     )
 
         finally:
-            branch_mgr.cleanup_all()
-            if owns_client:
-                await client.aclose()
+            if branch_mgr is not None:
+                try:
+                    branch_mgr.cleanup_all()
+                except Exception as exc:
+                    logger.warning("Failed to clean up worktree branches: %s", exc)
+            if owns_sandbox and sandbox is not None:
+                try:
+                    await sandbox.aclose()
+                except Exception as exc:
+                    logger.warning("Failed to close sandbox %s: %s", sandbox.name, exc)
+            if owns_client and client is not None:
+                try:
+                    await client.aclose()
+                except Exception as exc:
+                    logger.warning("Failed to close LLM client: %s", exc)
             if owns_tavily and tavily is not None:
-                await tavily.aclose()
+                try:
+                    await tavily.aclose()
+                except Exception as exc:
+                    logger.warning("Failed to close Tavily client: %s", exc)
 
         if trace_output_path is not None:
             recorder.save_json(trace_output_path)

@@ -151,7 +151,7 @@ async def index() -> FileResponse:
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
     settings = Settings()
-    sandbox = await asyncio.to_thread(create_sandbox, "auto")
+    sandbox = await asyncio.to_thread(create_sandbox, "auto", settings=settings)
     return {
         "status": "ok",
         "version": APP_VERSION,

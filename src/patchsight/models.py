@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -119,6 +119,7 @@ class RepairRequest(BaseModel):
     enable_branching: bool = True
     enable_tavily: bool = True
     enable_vision: bool = True
+    sandbox_backend: Literal["auto", "nebius_microvm", "docker", "subprocess"] = "auto"
 
 
 class RepairReport(BaseModel):
