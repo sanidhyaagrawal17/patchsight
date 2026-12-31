@@ -1,12 +1,12 @@
 # Progress Tracker — PatchSight
-Last Updated: 2026-12-28
+Last Updated: 2026-12-31
 
 ## Perks & Account Setup
 - [x] Devpost registered for Nebius AI Builder Hackathon (`nebiusaibuilderhackathon.devpost.com`, deadline Mar 12, 2027 1:30 AM IST)
 - [x] Nebius Token Factory activated via promo code ($29.50 balance active, Project ID `aiproject-e00ww6rv5w6dme505z`)
 - [x] Mint `NEBIUS_API_KEY` (`patchsight-local`) and save to gitignored `.env`
 - [x] Tavily $25 Nebius Builder credits active (`0 / 4,125 credits`), minted `TAVILY_API_KEY` (`patchsight-local`) and saved to `.env`
-- [x] Nebius Sandboxes Beta access form submitted (2026-12-25; awaiting email approval)
+- [x] Nebius Sandboxes Beta **approved & live** (`2026-12-28`, `contree-sdk==0.5.9`, 50 concurrent ops, `$24.77` Nebius balance after VAT)
 - [ ] Optional: Claim $100 LangSmith credit / Composio free GitHub connection / $1 Nebius Agentic AI Builder cert later
 
 ## Wave 1 — Core Infrastructure & Hardened Sandbox (DONE — Commit `c5943ff`)
@@ -50,7 +50,7 @@ Last Updated: 2026-12-28
   - Audited live `nebiusaibuilderhackathon.devpost.com` Overview/Resources/Official Rules: verified **`Public`** YouTube requirement, removed stale `"Coding and agentic engineering"` track in favor of Partner Prizes (`Best Use of NVIDIA (Nemotron 3.5 Super VL)`, `Best Use of Tavily`), and added explicit `POST /search` + `nvidia/Nemotron-3.5-Super-VL hosted directly on Nebius Token Factory` disclosures.
   - Rebuilt with publication-grade bordered tables, right-aligned `tabular-nums`, zero orphan wraps, zero AI-dashboard widgets, zero personal names outside `sanidhyaagrawal17`, synced `1:53` / `41 cues` / `00:00 / 00:13 / 00:35 / 00:58 / 01:18` chapters, restored `04 Judge Q&A Prep` & 6-item `SUBMISSION CHECKLIST`.
   - Verified **4/4 PASS (0 P0 / 0 P1 / 0 P2)** (`qa/code/sec/vis-auditor-w12` + direct visual inspection).
-- [ ] Manual Final Launch (Before Mar 12, 2027 1:30 AM IST): Upload `PatchSight_Demo_Video.mp4` + thumbnail + `.srt` to YouTube as **`Public`** -> create & submit Devpost draft (`32197-nebius-ai-builder-hackathon`, pasting from PDF kit, selecting NVIDIA & Tavily partner prizes, answering live Step 4 feedback questions) -> 1-click pin `patchsight` on `github.com/sanidhyaagrawal17`.
+- [x] Manual Final Launch (completed: YouTube Public `https://youtu.be/8GCCW80M_n4` on `Sanidhya Agrawal` personal channel, Devpost `1367720` submitted Dec 26 & updated Dec 31; remaining: 1-click pin `patchsight` on `github.com/sanidhyaagrawal17`).
 
 ## Wave 13 — Final Repo Polish, Matte Editorial Media & Kit Sync (DONE — 2026-12-26)
 - [x] `w13-code-fix`: Fixed empty-array `dom_metrics` pill rendering in `static/app.js` (`formatDomMetricValue`: `Array.isArray(v)` -> `String(v.length)`, object -> `JSON.stringify(v)`), added Node-backed regression test in `tests/test_hardening_v2.py` (**84/84 pytest passing**), documented Tavily `POST /search` endpoint and embedded `docs/images/{visual_ui_repair,core100_benchmarks}.png` in `README.md`.
@@ -64,9 +64,10 @@ Last Updated: 2026-12-28
 - [x] YouTube Studio upload via Chrome DevTools: `https://youtu.be/D8c47OoRCXY` (`1:52`, HD processed, custom thumbnail, 41 English `.srt` subtitles published, checks passed, saved as **Unlisted** pending user review & flip to **Public**).
 - [x] Devpost submission (`1367720`, `32197-nebius-ai-builder-hackathon`): Submitted and editable until Mar 11, 2027 12:00 PM PST.
 
-## Wave 15 — Live Nebius Token Factory ConTree MicroVM Integration & Hardening (DONE — 2026-12-28)
-- [x] `feat(sandbox): live Nebius Token Factory ConTree MicroVM integration & hardening`: Integrated and hardened live `nebius_microvm` sandbox path across `config.py`, `models.py`, `sandbox.py`, `agent.py`, `tools.py`, `cli.py`, `server.py`, `static/app.js`, `.env.example`, `README.md`, and `tests/test_workspace_sandbox.py`.
-- [x] Test & verification gate: **`101/101` pytest passing**, 4/4 specialist gate **PASS (`0` P0 / `0` P1)**.
+## Wave 15 — Live Nebius Token Factory ConTree MicroVM Integration & Hardening (DONE — Commit `ba4f843`, 2026-12-28)
+- [x] `feat(sandbox): live Nebius Token Factory ConTree MicroVM integration & hardening` (`ba4f843`): Integrated and hardened live `nebius_microvm` sandbox path across `config.py`, `models.py`, `sandbox.py`, `agent.py`, `tools.py`, `cli.py`, `server.py`, `static/app.js`, `.env.example`, `README.md`, and `tests/test_workspace_sandbox.py`.
+- [x] Test & verification gate: **`101/101` pytest passing**, GitHub Actions CI Run **`52278546010` GREEN** on `ubuntu-latest`, 4/4 specialist gate **PASS (`0` P0 / `0` P1)**.
 - [x] Live-verified `nebius_microvm` repairs: `examples/python_billing_bug` (`20.01s` / `$0.0057`), `examples/node_rate_limiter` (`40.47s` / `$0.0021`), `examples/pricing_card_overflow` (`12.82s` host auto-route).
 - [x] YouTube Demo Video live & **Public**: `https://youtu.be/8GCCW80M_n4` (personal channel `Sanidhya Agrawal`).
-- [x] Devpost submission confirmed: `1367720` (editable until Mar 11, 2027 12:00 PM PST).
+- [x] Devpost submission `1367720` synced & verified live on `2026-12-31`: `2` HTML tables, `0` raw pipes, `0` `<code>` pills, `101` CI tests, live ConTree MicroVM runs, `Best Use of NVIDIA` $5K cash sponsor prize, `NVIDIA` + `Tavily` partner tools (editable until Mar 11, 2027 12:00 PM PST).
+- [x] Delivered reusable ConTree handoff addon for external Git PRs project.
