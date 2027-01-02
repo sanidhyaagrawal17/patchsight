@@ -447,9 +447,17 @@ class WorktreeBranchManager:
         normalized = patch_diff if patch_diff.endswith("\n") else patch_diff + "\n"
         patch_bytes = normalized.encode("utf-8")
 
-        check = _run_git(["apply", "--check", "-"], cwd=self.base_repo, input_bytes=patch_bytes)
+        prefix_proc = _run_git(["rev-parse", "--show-prefix"], cwd=self.base_repo)
+        prefix = (
+            prefix_proc.stdout.decode("utf-8", errors="replace").strip().rstrip("/")
+            if prefix_proc.returncode == 0
+            else ""
+        )
+        dir_args = [f"--directory={prefix}"] if prefix else []
+
+        check = _run_git(["apply", *dir_args, "--check", "-"], cwd=self.base_repo, input_bytes=patch_bytes)
         if check.returncode != 0:
             return False
 
-        applied = _run_git(["apply", "-"], cwd=self.base_repo, input_bytes=patch_bytes)
+        applied = _run_git(["apply", *dir_args, "-"], cwd=self.base_repo, input_bytes=patch_bytes)
         return applied.returncode == 0
