@@ -49,6 +49,10 @@ inputs:
     description: "Model routing strategy (single or tiered)."
     required: false
     default: "single"
+  sandbox:
+    description: "Sandbox backend (subprocess, docker, nebius_microvm, auto)."
+    required: false
+    default: "subprocess"
   create_pr:
     description: "Commit the verified patch to a new branch and open a GitHub Pull Request via gh CLI."
     required: false
@@ -113,7 +117,7 @@ runs:
         PATCHSIGHT_ACTION_PATH: ${{ github.action_path }}
       run: |
         python -m pip install --upgrade pip
-        pip install -e "${PATCHSIGHT_ACTION_PATH}[visual]"
+        pip install -e "${PATCHSIGHT_ACTION_PATH}[visual]" pytest
 
     - name: Install Playwright Chromium
       shell: bash
@@ -142,6 +146,7 @@ runs:
         INPUT_APPLY_PATCH: ${{ inputs.apply_patch }}
         INPUT_REPO_PATH: ${{ inputs.repo_path }}
         INPUT_ROUTING: ${{ inputs.routing }}
+        INPUT_SANDBOX: ${{ inputs.sandbox }}
         INPUT_CREATE_PR: ${{ inputs.create_pr }}
       run: |
         REPORT_PATH="${RUNNER_TEMP}/patchsight-report.json"
@@ -160,6 +165,9 @@ runs:
         fi
         if [ -n "$INPUT_ROUTING" ] && [ "$INPUT_ROUTING" != "single" ]; then
           ARGS+=(--routing "$INPUT_ROUTING")
+        fi
+        if [ -n "$INPUT_SANDBOX" ]; then
+          ARGS+=(--sandbox "$INPUT_SANDBOX")
         fi
         if [ -n "$INPUT_PREVIEW_URL" ]; then
           ARGS+=(--preview-url "$INPUT_PREVIEW_URL")
