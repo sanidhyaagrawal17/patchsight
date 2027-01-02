@@ -26,6 +26,7 @@ from patchsight.models import (
     VisualEvidence,
 )
 from patchsight.sandbox import HardenedSubprocessSandbox, NebiusMicroVMSandbox
+from patchsight.workspace import WorktreeBranchManager
 
 FAST_MODEL = "nvidia/Nemotron-3_5-Lightning"
 SUPER_MODEL = "nvidia/Nemotron-3.5-Super-VL"
@@ -481,3 +482,45 @@ def test_cli_fix_routing_validation_and_wiring(
     assert len(captured_requests) == 1
     assert captured_requests[0].routing_strategy == "tiered"
     assert "tiered (fast-pass)" in ok_res.output
+
+
+def test_worktree_apply_patch_to_base_subdirectory_and_blocks_traversal(tmp_path: Path) -> None:
+    parent_repo = tmp_path / "parent_repo"
+    sub_dir = parent_repo / "examples" / "sub"
+    sub_dir.mkdir(parents=True)
+
+    outside_file = parent_repo / "outside.txt"
+    outside_file.write_text("original outside\n", encoding="utf-8")
+    target_file = sub_dir / "file.py"
+    target_file.write_text("def val() -> int:\n    return 1\n", encoding="utf-8")
+
+    subprocess.run(["git", "init"], cwd=parent_repo, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "test@patchsight.local"], cwd=parent_repo, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=parent_repo, check=True, capture_output=True)
+    subprocess.run(["git", "add", "-A"], cwd=parent_repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "initial"], cwd=parent_repo, check=True, capture_output=True)
+
+    mgr = WorktreeBranchManager(sub_dir)
+
+    valid_diff = (
+        "diff --git a/file.py b/file.py\n"
+        "--- a/file.py\n"
+        "+++ b/file.py\n"
+        "@@ -1,2 +1,2 @@\n"
+        " def val() -> int:\n"
+        "-    return 1\n"
+        "+    return 2\n"
+    )
+    assert mgr.apply_patch_to_base(valid_diff) is True
+    assert target_file.read_text(encoding="utf-8") == "def val() -> int:\n    return 2\n"
+
+    traversal_diff = (
+        "diff --git a/../../outside.txt b/../../outside.txt\n"
+        "--- a/../../outside.txt\n"
+        "+++ b/../../outside.txt\n"
+        "@@ -1 +1 @@\n"
+        "-original outside\n"
+        "+hacked outside\n"
+    )
+    assert mgr.apply_patch_to_base(traversal_diff) is False
+    assert outside_file.read_text(encoding="utf-8") == "original outside\n"

@@ -681,19 +681,20 @@ class NebiusMicroVMSandbox(SandboxBackend):
             if contree_url is None
             else contree_url
         )
-        self._cache_lock = threading.Lock()
+        self._state_lock = threading.Lock()
+        self._build_lock = threading.Lock()
         self._image_cache: dict[str, str] = {}
         self._checkpoints: dict[str, object] = {}
         self._telemetry_stats: dict[str, Any] = self._new_telemetry_stats()
 
     def reset_telemetry(self) -> None:
         """Reset accumulated ConTree microVM telemetry counters."""
-        with self._cache_lock:
+        with self._state_lock:
             self._telemetry_stats = self._new_telemetry_stats()
 
     def get_telemetry_summary(self) -> dict[str, Any]:
         """Return a thread-safe snapshot of ConTree microVM cache & latency telemetry."""
-        with self._cache_lock:
+        with self._state_lock:
             cold_imports = {
                 k: round(float(v), 2)
                 for k, v in self._telemetry_stats["cold_image_import_ms"].items()
@@ -802,9 +803,13 @@ class NebiusMicroVMSandbox(SandboxBackend):
         base_image_ref: str,
     ) -> tuple[str, bool, float]:
         sync_import_image = getattr(contree_sdk, "sync_import_image", None)
-        with self._cache_lock:
+        with self._state_lock:
             if runtime in self._image_cache:
                 return self._image_cache[runtime], True, 0.0
+        with self._build_lock:
+            with self._state_lock:
+                if runtime in self._image_cache:
+                    return self._image_cache[runtime], True, 0.0
             t_import = time.perf_counter()
             if sync_import_image is not None:
                 imported_uuid = sync_import_image(
@@ -817,8 +822,9 @@ class NebiusMicroVMSandbox(SandboxBackend):
             else:
                 target = base_image_ref
             import_ms = round((time.perf_counter() - t_import) * 1000.0, 2)
-            self._image_cache[runtime] = target
-            self._telemetry_stats["cold_image_import_ms"][runtime] = import_ms
+            with self._state_lock:
+                self._image_cache[runtime] = target
+                self._telemetry_stats["cold_image_import_ms"][runtime] = import_ms
             return target, False, import_ms
 
     def _ensure_pytest_snapshot(
@@ -833,9 +839,13 @@ class NebiusMicroVMSandbox(SandboxBackend):
             raise SandboxUnavailableError(
                 "Installed contree_sdk does not expose create_sync_sandbox_session."
             )
-        with self._cache_lock:
+        with self._state_lock:
             if "python_pytest" in self._image_cache:
                 return self._image_cache["python_pytest"], True, 0.0
+        with self._build_lock:
+            with self._state_lock:
+                if "python_pytest" in self._image_cache:
+                    return self._image_cache["python_pytest"], True, 0.0
             t_warm = time.perf_counter()
             session_kwargs: dict[str, Any] = {
                 "image": base_image_uuid,
@@ -874,8 +884,9 @@ class NebiusMicroVMSandbox(SandboxBackend):
                         "warmup session did not return a snapshot image_uuid."
                     )
                 warmup_ms = round((time.perf_counter() - t_warm) * 1000.0, 2)
-                self._image_cache["python_pytest"] = snapshot_str
-                self._telemetry_stats["cow_snapshot_build_ms"]["python_pytest"] = warmup_ms
+                with self._state_lock:
+                    self._image_cache["python_pytest"] = snapshot_str
+                    self._telemetry_stats["cow_snapshot_build_ms"]["python_pytest"] = warmup_ms
                 return snapshot_str, False, warmup_ms
 
     def _warmup_sync(
@@ -1021,7 +1032,7 @@ class NebiusMicroVMSandbox(SandboxBackend):
                 f"Nebius ConTree execution failed: {exc}"
             ) from exc
 
-        with self._cache_lock:
+        with self._state_lock:
             self._telemetry_stats["total_runs"] += 1
             if image_cache_hit:
                 self._telemetry_stats["image_cache_hits"] += 1
@@ -1076,7 +1087,7 @@ class NebiusMicroVMSandbox(SandboxBackend):
             posix_argv = normalize_posix_command(parse_safe_command(command))
             runtime, _img = self._select_runtime(posix_argv)
             needs_pytest = runtime == "python" and self._needs_pytest(posix_argv)
-            with self._cache_lock:
+            with self._state_lock:
                 is_warm = (runtime in self._image_cache) and (
                     not needs_pytest or "python_pytest" in self._image_cache
                 )
@@ -1115,7 +1126,7 @@ class NebiusMicroVMSandbox(SandboxBackend):
             )
 
     async def aclose(self) -> None:
-        with self._cache_lock:
+        with self._state_lock:
             self._image_cache.clear()
             self._checkpoints.clear()
 

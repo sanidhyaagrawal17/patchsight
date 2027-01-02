@@ -503,12 +503,46 @@ async def main_async() -> int:
         flush=True,
     )
 
+    # Load any existing Suite B MicroVM telemetry so cached re-runs never clobber it.
+    prev_contree_telemetry: dict[str, Any] = {}
+    if SUMMARY_JSON_PATH.exists():
+        try:
+            prev_summary = json.loads(SUMMARY_JSON_PATH.read_text(encoding="utf-8"))
+            cand = (
+                prev_summary.get("suites", {})
+                .get(spec_b.name, {})
+                .get("contree_microvm_telemetry", {})
+            )
+            if isinstance(cand, dict) and int(cand.get("total_runs", 0) or 0) > 0:
+                prev_contree_telemetry = cand
+        except Exception:
+            prev_contree_telemetry = {}
+
     # Suite B: 20-task ConTree MicroVM with ONE shared pre-warmed NebiusMicroVMSandbox.
     contree_telemetry: dict[str, Any] = {}
+    existing_b = _load_completed_results(spec_b.output_jsonl)
+    completed_b_ids = {r.task_id for r in existing_b}
+    pending_b = [t for t in code_20_tasks if t.task_id not in completed_b_ids]
     spend_before_b = _cumulative_spend_usd(tracked_paths)
-    if budget_cap_triggered or spend_before_b >= HARD_BUDGET_USD:
+    if not pending_b:
+        results_b = list(existing_b)
+        contree_telemetry = dict(prev_contree_telemetry)
+        logger.info(
+            "Suite %s already cached (%d/%d); skipping ConTree warmup and preserving telemetry (total_runs=%d).",
+            spec_b.name,
+            len(existing_b),
+            len(code_20_tasks),
+            int(contree_telemetry.get("total_runs", 0) or 0),
+        )
+        print(
+            f"[{spec_b.name}] cached ({len(existing_b)}/{len(code_20_tasks)}); "
+            f"skipped ConTree warmup (preserved total_runs={contree_telemetry.get('total_runs', 0)})",
+            flush=True,
+        )
+    elif budget_cap_triggered or spend_before_b >= HARD_BUDGET_USD:
         budget_cap_triggered = True
-        results_b = _load_completed_results(spec_b.output_jsonl)
+        results_b = list(existing_b)
+        contree_telemetry = dict(prev_contree_telemetry)
         print(f"[{spec_b.name}] SKIPPED (budget cap reached: ${spend_before_b:.4f})", flush=True)
     else:
         shared_sb = create_sandbox("nebius_microvm", settings=settings)
@@ -543,6 +577,8 @@ async def main_async() -> int:
         finally:
             contree_telemetry = shared_sb.get_telemetry_summary()
             await shared_sb.aclose()
+        if int(contree_telemetry.get("total_runs", 0) or 0) == 0 and prev_contree_telemetry:
+            contree_telemetry = dict(prev_contree_telemetry)
 
     super_vl_all = _load_completed_results(CORE100_V2_JSONL)
     suite_a_summary = _build_suite_a_summary(spec_a, results_a, super_vl_all, strat_set, settings)

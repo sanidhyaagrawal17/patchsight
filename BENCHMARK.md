@@ -1,6 +1,6 @@
 # PatchSight Benchmark Report (Core-100)
 
-All metrics in this report are computed directly from raw JSONL evaluation logs in `evals/results/` (`wave4a_summary.json` for v0.1 and `wave4_v2_summary.json` for v0.2). No scores are estimated or rounded upward.
+All metrics in this report are computed directly from raw JSONL evaluation logs in `evals/results/` (`wave4a_summary.json` for v0.1, `wave4_v2_summary.json` for v0.2, and `wave16_summary.json` for Wave 16 tiered NVIDIA routing and live cloud ConTree MicroVM benchmarks). No scores are estimated or rounded upward.
 
 ---
 
@@ -34,7 +34,7 @@ Between v0.1 and v0.2, three targeted changes were driven directly by v0.1 failu
 | Metric | v0.1 (`64k` cap) | v0.2 (`200k` cap + pruning) | Delta |
 | :--- | ---: | ---: | ---: |
 | **Passed** | `70/100` (`70.00%`) | **`87/100` (`87.00%`)** | **+17 (`+17.0 pp`)** |
-| **Task Diff (Fixed / Regressed)** | — | `17 fixed / 0 regressed` | `0 regressions` |
+| **Task Diff (Fixed / Regressed)** | N/A | `17 fixed / 0 regressed` | `0 regressions` |
 | **Total Cost (USD)** | `$1.2231` | `$1.7774` | `+$0.5543` |
 | **Mean Cost / Task (USD)** | `$0.0122` | `$0.0178` | `+$0.0055` |
 | **Total Tokens (Prompt + Completion)** | `3,544,497` | `5,105,649` | `+1,561,152` |
@@ -95,8 +95,43 @@ All three models were evaluated on the identical 30-task stratified slice under 
 | Model | Mode | Passed | Py / JS / Visual | Easy / Med / Hard | Total Cost | Mean / Task | Mean Latency | Mean Turns | Cached % | Failure Taxonomy |
 | :--- | :--- | ---: | :---: | :---: | ---: | ---: | ---: | ---: | ---: | :--- |
 | **`nvidia/Nemotron-3.5-Super-VL`** | `branching_vl_tavily` | **`28/30` (`93.33%`)** | `10 / 10 / 8` | `9 / 12 / 7` | `$0.5388` | `$0.0180` | `49.04s` | `9.80` | `5.46%` | `budget_exhausted: 1`, `visual_verification_failed: 1` |
+| **`Tiered NVIDIA (Lightning -> Super-VL)`** | `branching_vl_tavily` (`--routing tiered`) | **`26/30` (`86.67%`)** | **`10 / 10 / 6`** | `9 / 10 / 7` | `$0.4761` | `$0.0159` | `74.88s` | `12.33` | `13.26%` | `budget_exhausted: 2`, `visual_verification_failed: 2` |
 | `nvidia/Nemotron-3_5-Lightning` | `branching` | `21/30` (`70.00%`) | `7 / 6 / 8` | `8 / 9 / 4` | **`$0.0821`** | **`$0.0027`** | **`26.31s`** | `11.87` | `24.77%` | `max_turns_exhausted: 5`, `tests_failed: 4` |
 | `deepseek-ai/DeepSeek-V4.1-Flash-1017` | `branching` | `19/30` (`63.33%`) | `9 / 5 / 5` | `8 / 8 / 3` | `$0.2810` | `$0.0094` | `77.97s` | `13.03` | **`77.15%`** | `tests_failed: 6`, `max_turns_exhausted: 5` |
+
+### Tiered NVIDIA Model Routing (`--routing tiered`, Wave 16)
+
+`--routing tiered` runs `nvidia/Nemotron-3_5-Lightning` first on code tasks (`branch-1`, `minimal_surgical`) and automatically escalates to `nvidia/Nemotron-3.5-Super-VL` only if tests fail, while routing visual UI tasks directly to `Super-VL`.
+
+| Slice | `Super-VL` Baseline | `Tiered NVIDIA` (`--routing tiered`) | Delta / Savings | Tier Breakdown |
+| :--- | ---: | ---: | ---: | :--- |
+| **20 Code Tasks (`10 Py + 10 JS`)** | `20/20` (`100.00%`), `$0.1893` | **`20/20` (`100.00%`), `$0.1063`** | **`0` pass delta, `-43.84%` cost (`-$0.0830`)** | `12/20` Lightning fast-pass + `8/20` Super-VL escalated (`0` code failures) |
+| **All 30 Stratified Tasks (`+10 Visual`)** | `28/30` (`93.33%`), `$0.5388` | `26/30` (`86.67%`), `$0.4761` | `-2` pass delta, `-11.63%` cost (`-$0.0626`) | `12/12` fast-pass + `8/8` escalated + `6/10` direct visual `Super-VL` |
+
+*Honest failure note:* **Zero failures occurred on the 20 tiered code tasks** (`10/10` Python at `$0.0505` and `10/10` JavaScript at `$0.0558`, cutting code-repair spend by `43.84%`). All 4 misses in the 30-task run (`vis-forms-01`, `vis-forms-10`, `vis-pricing-02`, `vis-pricing-08`) occurred on visual UI tasks routed directly to single-model `Super-VL` (`2` `budget_exhausted`, `2` `visual_verification_failed`), where `vis-forms-01` (`603.26s` / `$0.0985`) also elevated the 30-task mean latency to `74.88s`.
+
+---
+
+## 4B. 20-Task Live Cloud Nebius ConTree MicroVM Benchmark (`contree20_v2_nemotron_vl`)
+
+To measure real cloud sandbox isolation vs. local host execution on identical workloads, PatchSight ran the 20 stratified code tasks (`10` `python_multifile` + `10` `javascript_multifile`) using `nvidia/Nemotron-3.5-Super-VL` inside live **Nebius Token Factory Sandboxes (ConTree MicroVMs via `contree-sdk`)** with a single pre-warmed shared sandbox (`network_enabled=False`, `disposable=True`) and compared end-to-end and per-command latencies against the local `HardenedSubprocessSandbox`.
+
+### End-to-End 20-Task Comparison (Local Subprocess vs. Cloud ConTree MicroVM)
+
+| Sandbox Backend | Passed | Py / JS | Total Cost | Mean Cost / Task | Mean Wall-Clock / Task | Overhead |
+| :--- | ---: | :---: | ---: | ---: | ---: | ---: |
+| Local `HardenedSubprocessSandbox` | `20/20` (`100.0%`) | `10 / 10` | `$0.1893` | `$0.0095` | `19.25s` | baseline |
+| **Cloud `NebiusMicroVMSandbox` (ConTree)** | **`20/20` (`100.0%`)** | **`10 / 10`** | **`$0.1907`** | **`$0.0095`** | **`30.15s`** | `+10.90s` (`1.57x`) |
+
+### Cold Image Import vs. Copy-on-Write (CoW) Snapshot & Warm Exec Telemetry (`55` MicroVM Runs)
+
+| Runtime / Metric | Cold Image Import | CoW `pytest` Snapshot Build | Warm MicroVM Exec (Mean / p50 / p95) | Cache Hits | Local Subprocess Probe (Mean) |
+| :--- | ---: | ---: | ---: | :---: | ---: |
+| `python:3.12-slim` (`11` runs) | `20,860 ms` | `9,727 ms` | **`8,173 ms` / `8,392 ms` / `10,139 ms`** | `11/11` CoW | `2,855 ms` (`py-billing-05`) |
+| `node:20-slim` (`44` runs) | `27,804 ms` | N/A | **`5,463 ms` / `5,136 ms` / `8,292 ms`** | `44/44` img | `227 ms` (`js-store-06`) |
+| **Overall (`55` MicroVM runs)** | `58.39s` one-time warmup (`20.86s + 27.80s + 9.73s`) | **`4.74x` CoW `pytest` speedup** (`38.76s -> 8.17s`) | **`6,005 ms` / `5,287 ms` / `9,818 ms`** | **`55/55` (`100%`)** | **`1,541 ms`** overall |
+
+*Trade-off:* Live ConTree MicroVM isolation matches local accuracy (`20/20 = 100.0%`) and LLM API spend (`$0.1907` vs `$0.1893`), while CoW `pytest` snapshots deliver a **`4.74x` startup speedup** (`38.76s` cold import + `pip install pytest` + exec down to `8.17s` warm exec). Hardware-isolated cloud execution adds `+10.90s` (`1.57x`) end-to-end wall-clock overhead per task plus a `58.39s` one-time session warmup (`20.86s + 27.80s + 9.73s`).
 
 ### v0.1 (`64k`) Reference on Non-VL Models
 
@@ -113,15 +148,16 @@ All three models were evaluated on the identical 30-task stratified slice under 
 
 ### Wave Budget Telemetry
 
-| Wave | Hard Cap | Actual Spend | Cap Triggered |
-| :--- | ---: | ---: | :---: |
-| Wave 4A (v0.1 full + ablations) | `$8.00` | `$1.7794` | `false` |
-| Wave 4 v0.2 (Core-100 + cross-model) | `$5.00` | `$2.1405` | `false` |
-| **Combined Live Spend** | **`$13.00`** | **`$3.9199`** | **`false`** |
+| Wave | Live Eval Runs | Hard Cap | Actual Spend | Cap Triggered |
+| :--- | ---: | ---: | ---: | :---: |
+| Wave 4A (v0.1 full + ablations) | `220` | `$8.00` | `$1.7794` | `false` |
+| Wave 4 v0.2 (Core-100 + cross-model) | `160` | `$5.00` | `$2.1405` | `false` |
+| Wave 16 (Tiered 30 + Cloud ConTree 20) | `50` | `$1.50` | `$0.6668` | `false` |
+| **Combined Live Spend** | **`430`** | **`$14.50`** | **`$4.5867`** | **`false`** |
 
 ---
 
-## 5. Honest Failure Taxonomy (v0.2 — 13 Remaining Failures)
+## 5. Honest Failure Taxonomy (v0.2: 13 Remaining Failures)
 
 All 13 failures from `evals/results/core100_nemotron_vl_v2.jsonl` are listed below verbatim. Zero `python_multifile` tasks failed.
 
@@ -170,8 +206,11 @@ Notice the dominant remaining gap: **11 of 13 failures are `visual_ui`**, driven
 | `ablation30_branching_lightning.jsonl` | `30` | v0.1 `Lightning` run |
 | `ablation30_branching_deepseek_v41.jsonl` | `30` | v0.1 `DeepSeek-V4.1-Flash` run |
 | `stratified_30_ids.json` | `30` | Frozen list of stratified task IDs (`10 Py + 10 JS + 10 Visual`) |
-| `wave4a_summary.json` | — | Aggregated v0.1 summary statistics |
-| `wave4_v2_summary.json` | — | Aggregated v0.2 summary & v0.1->v0.2 deltas |
+| `wave4a_summary.json` | N/A | Aggregated v0.1 summary statistics |
+| `wave4_v2_summary.json` | N/A | Aggregated v0.2 summary & v0.1->v0.2 deltas |
+| `ablation30_v2_tiered_nvidia.jsonl` | `30` | Wave 16 tiered NVIDIA routing run (`--routing tiered`, `Lightning -> Super-VL`) |
+| `contree20_v2_nemotron_vl.jsonl` | `20` | Wave 16 live cloud Nebius ConTree MicroVM run (`nebius_microvm`, `Super-VL`) |
+| `wave16_summary.json` | N/A | Aggregated Wave 16 tiered routing & ConTree MicroVM CoW telemetry |
 
 ### Gitignored Local SFT Artifacts
 
@@ -193,4 +232,8 @@ python -m evals.run_wave4_v2
 
 # Run the v0.1 baseline & ablation suite (oneshot / linear / branching)
 python -m evals.run_wave4_suite
+
+# Run the Wave 16 tiered NVIDIA routing (30 tasks) + live ConTree MicroVM (20 tasks) suites
+# (resumable JSONL checkpointing; enforces $1.50 hard USD cap)
+python -m evals.run_wave16_benchmarks
 ```

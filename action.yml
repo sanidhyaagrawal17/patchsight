@@ -287,12 +287,17 @@ runs:
             branches[0] if branches else {},
         )
 
-        models_seen: list[str] = []
-        for branch in branches:
-            for turn in branch.get("turns") or []:
-                turn_model = str(turn.get("model") or "").strip()
-                if turn_model and turn_model not in models_seen:
-                    models_seen.append(turn_model)
+        models_seen: list[str] = [
+            str(m).strip()
+            for m in (report.get("models_used") or [])
+            if str(m).strip()
+        ]
+        if not models_seen:
+            for branch in branches:
+                for turn in branch.get("turns") or []:
+                    turn_model = str(turn.get("model") or "").strip()
+                    if turn_model and turn_model not in models_seen:
+                        models_seen.append(turn_model)
         if not models_seen and report.get("model"):
             models_seen.append(str(report["model"]))
         models_display = ", ".join(models_seen) if models_seen else "-"

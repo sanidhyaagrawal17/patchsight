@@ -232,42 +232,55 @@
       "sandbox_backend": "nebius_microvm",
       "output_jsonl": "evals/results/contree20_v2_nemotron_vl.jsonl",
       "contree_microvm_telemetry": {
-        "total_runs": 0,
+        "total_runs": 55,
         "cold_image_import_ms": {
-          "python": 1336.73,
-          "node": 1072.95
+          "python": 20860.13,
+          "node": 27803.89
         },
         "cow_snapshot_build_ms": {
-          "python_pytest": 10485.79
+          "python_pytest": 9727.28
         },
-        "image_cache_hits": 0,
-        "cow_snapshot_runs": 0,
-        "cow_snapshot_cache_hits": 0,
-        "mean_exec_ms": 0.0,
-        "p50_exec_ms": 0.0,
-        "p95_exec_ms": 0.0,
-        "by_runtime": {},
-        "cow_pytest_speedup_x": null
+        "image_cache_hits": 55,
+        "cow_snapshot_runs": 11,
+        "cow_snapshot_cache_hits": 11,
+        "mean_exec_ms": 6004.75,
+        "p50_exec_ms": 5287.39,
+        "p95_exec_ms": 9817.56,
+        "by_runtime": {
+          "node": {
+            "runs": 44,
+            "mean_exec_ms": 5462.74,
+            "p50_exec_ms": 5136.35,
+            "p95_exec_ms": 8291.93
+          },
+          "python": {
+            "runs": 11,
+            "mean_exec_ms": 8172.77,
+            "p50_exec_ms": 8391.99,
+            "p95_exec_ms": 10139.24
+          }
+        },
+        "cow_pytest_speedup_x": 4.74
       },
       "local_subprocess_probe_ms": {
         "runs_per_task": 3,
         "python_task_id": "py-billing-05",
         "python_command": "pytest -q tests/test_05.py",
         "python_runs_ms": [
-          7367.31,
-          4470.46,
-          4036.67
+          3634.76,
+          2581.03,
+          2348.25
         ],
-        "python_mean_ms": 5291.48,
+        "python_mean_ms": 2854.68,
         "node_task_id": "js-store-06",
         "node_command": "node --test tests/t06.test.mjs",
         "node_runs_ms": [
-          416.49,
-          323.0,
-          290.52
+          314.7,
+          183.83,
+          181.94
         ],
-        "node_mean_ms": 343.34,
-        "overall_mean_ms": 2817.41
+        "node_mean_ms": 226.82,
+        "overall_mean_ms": 1540.75
       },
       "comparison_vs_local_subprocess_20": {
         "local_total": 20,

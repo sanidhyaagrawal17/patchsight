@@ -143,8 +143,8 @@ def _format_initial_user_prompt(
 
 def _is_visual_request(request: RepairRequest) -> bool:
     """Return True when the repair request sends or requires visual/image evidence."""
-    return bool(request.screenshot_path) or (
-        request.enable_vision and bool(request.preview_url or request.visual_spec)
+    return request.enable_vision and bool(
+        request.screenshot_path or request.preview_url or request.visual_spec
     )
 
 

@@ -1,5 +1,5 @@
 # Progress Tracker — PatchSight
-Last Updated: 2027-01-02 (Current CI: **`101/101` pytest passing** on `ubuntu-latest`)
+Last Updated: 2027-01-02 (Current CI: **`112/112` pytest passing** on `main` / `ubuntu-latest`)
 
 ## Perks & Account Setup
 - [x] Devpost registered for Nebius AI Builder Hackathon (`nebiusaibuilderhackathon.devpost.com`, deadline Mar 12, 2027 1:30 AM IST)
@@ -78,3 +78,10 @@ Last Updated: 2027-01-02 (Current CI: **`101/101` pytest passing** on `ubuntu-la
 - [x] Repo & CI hygiene: Local path and stale-ref scrub (`a2d9966`) verified **GREEN** on GitHub Actions CI Run `53256734816` (`101/101` pytest on `ubuntu-latest`).
 - [x] Billing & runtime hygiene: `$24.77` remaining of `$29.50` (`$4.01` total Token Factory usage, `$0.00` ConTree Sandboxes Beta charges); `0` active background jobs / cloud VMs.
 - [x] Local deliverables: 4-page reference PDF kit rebuilt to `101/101` & visually verified; `0` `.md` files in downloads folder.
+
+## Wave 16 — Tiered NVIDIA Routing, 20-Task Cloud ConTree Benchmark & Live CI Auto-PR (`2027-01-02`)
+- [x] **Tiered NVIDIA Model Routing (`--routing tiered`)**: Implemented `nvidia/Nemotron-3_5-Lightning` fast pass with automatic escalation to `nvidia/Nemotron-3.5-Super-VL` on test failure (direct `Super-VL` on visual UI tasks) across `models.py`, `agent.py`, `cli.py`, and `evals/{schema,runner}.py`.
+- [x] **30-Task Tiered Benchmark (`ablation30_v2_tiered_nvidia`)**: Achieved **`20/20` (`100%`) code-task parity** (`10/10` Python + `10/10` JS) at **`$0.1063` vs `$0.1893` (`43.84%` cost reduction)** (`12/20` fast-pass + `8/20` escalated, `0` code failures); `26/30` (`86.67%`) overall at `$0.4761` (all 4 misses on single-model `Super-VL` visual UI tasks).
+- [x] **20-Task Live Cloud ConTree MicroVM Benchmark (`contree20_v2_nemotron_vl`)**: Achieved **`20/20` (`100.0%`)** matching local subprocess (`$0.1907` vs `$0.1893`), **`4.74x` CoW `pytest` snapshot startup speedup** (`38.76s -> 8.17s`), `55/55` warm image cache hits (`11/11` CoW `pytest` hits), `6.00s` mean / `5.29s` p50 warm MicroVM exec (`python:3.12-slim` `20,860 ms` cold import + `9,727 ms` CoW build -> `8,173 ms` mean exec; `node:20-slim` `27,804 ms` cold import -> `5,463 ms` mean exec vs `1,541 ms` local probe), `30.15s` vs `19.25s` full-task wall-clock (`+10.90s`, `1.57x`).
+- [x] **GitHub Action `create_pr` & Live CI-Opened Sample PR #2**: Added `routing`, `create_pr`, `repo_path`, and `github_token` inputs to `action.yml` plus `.github/workflows/patchsight-repair.yml`, which automatically opened **[PR #2](https://github.com/sanidhyaagrawal17/patchsight/pull/2)** (`examples/python_billing_bug` fixed across `pricing.py` and `formatter.py` on `Nemotron-3_5-Lightning` fast pass in `8.26s` for `$0.0027`, `2/2` green checks).
+- [x] **Telemetry Preservation, Docs & Archival Kit**: Restored 55-run ConTree telemetry in `evals/results/wave16_summary.json`, hardened `evals/run_wave16_benchmarks.py` to skip redundant warmups and preserve cached telemetry on 0-pending re-runs, updated `README.md` / `BENCHMARK.md` (`430` live eval runs, `$4.5867` total spend, `112/112` pytest), and rebuilt the 4-page archival reference PDF.

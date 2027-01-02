@@ -17,6 +17,7 @@ PatchSight takes a failing repository, a test command, and a bug description (op
 Key capabilities:
 
 - **Parallel Branch Synthesis (`B=2`)**: Explores competing repair strategies (`minimal_surgical` vs. `alternative_root_cause`) in isolated git worktrees and selects the first verified patch.
+- **Tiered NVIDIA Model Routing (`--routing tiered`)**: Runs `nvidia/Nemotron-3_5-Lightning` fast pass on code tasks with automatic escalation to `nvidia/Nemotron-3.5-Super-VL` on test failure, while routing visual UI tasks directly to `Super-VL` (`20/20` code parity at `43.84%` lower cost).
 - **Vision-Language Verification**: Captures `1280x720` screenshots with Playwright and evaluates layout, clipping, overflow, and console errors using `nvidia/Nemotron-3.5-Super-VL`.
 - **Live Doc Grounding**: Calls the **Tavily Search API (`POST /search`)** at runtime when API usage or version behavior is uncertain, reducing hallucinated fixes.
 - **3-Tier Sandboxed Execution**: Auto-selects Nebius microVM (`contree-sdk`), hardened Docker, or allowlisted local subprocess execution with stripped environment secrets.
@@ -105,11 +106,12 @@ Check configured providers, masked API keys, and available sandbox backends (add
 patchsight doctor --live-check
 ```
 
-Run an autonomous repair against a repository (use `--sandbox auto|nebius_microvm|docker|subprocess` to select the execution tier):
+Run an autonomous repair against a repository (use `--sandbox auto|nebius_microvm|docker|subprocess` to select the execution tier and `--routing single|tiered` to enable tiered NVIDIA model routing):
 
 ```bash
 patchsight fix ./examples/python_billing_bug \
   --test-cmd "pytest -q" \
+  --routing tiered \
   --sandbox auto \
   --problem "Invoice total calculation drops fractional tax cents across pricing.py and formatter.py when discount coupons are applied." \
   --json-out report.json
@@ -121,7 +123,7 @@ Tier-1 `nebius_microvm` is **live-verified** on Nebius Token Factory Sandboxes B
 - `examples/node_rate_limiter`: verified in `nebius_microvm` in `40.47s` (`6` turns, `$0.0021`)
 - Visual UI / Playwright suites automatically route to the host sandbox under `--sandbox auto` (`examples/pricing_card_overflow` verified in `12.82s`)
 
-CI status: `101` automated tests passing.
+CI status: `112` automated tests passing (`112/112` on `main`).
 
 Start the live trajectory web server:
 
@@ -147,16 +149,22 @@ With `patchsight serve` running, open `http://127.0.0.1:8000`. The UI includes t
 
 ### GitHub Action
 
-Reference PatchSight as a composite action in your workflow:
+Reference PatchSight as a composite action in your workflow (set `create_pr: "true"` and `routing: "tiered"` to commit verified repairs and open an automated Pull Request with telemetry):
 
 ```yaml
 - uses: sanidhyaagrawal17/patchsight@main
   with:
+    repo_path: "examples/python_billing_bug"
     test_command: "pytest -q"
     problem_statement: "Fix failing unit tests"
+    routing: "tiered"
+    create_pr: "true"
+    github_token: ${{ secrets.GITHUB_TOKEN }}
     nebius_api_key: ${{ secrets.NEBIUS_API_KEY }}
     tavily_api_key: ${{ secrets.TAVILY_API_KEY }}
 ```
+
+**[Live CI-Opened Sample PR #2](https://github.com/sanidhyaagrawal17/patchsight/pull/2)**: Opened automatically by `app/github-actions` via `.github/workflows/patchsight-repair.yml`, repairing `examples/python_billing_bug` across `pricing.py` and `formatter.py` on the `nvidia/Nemotron-3_5-Lightning` fast pass in `8.26s` for `$0.0027` with `2/2` green checks.
 
 ### Docker
 
@@ -193,8 +201,18 @@ All metrics below come directly from raw JSONL logs in `evals/results/`. See **[
 | `nvidia/Nemotron-3.5-Super-VL` | `linear` (v0.1, no VL gate) | `25/30` (`83.33%`) | `10 / 5 / 10` | `$0.2321` | `18.47s` | `0.00%` |
 | `nvidia/Nemotron-3.5-Super-VL` | `branching_vl_tavily` (v0.1) | `20/30` (`66.67%`) | `10 / 8 / 2` | `$0.3996` | `32.40s` | `0.41%` |
 | **`nvidia/Nemotron-3.5-Super-VL`** | **`branching_vl_tavily` (v0.2)** | **`28/30` (`93.33%`)** | **`10 / 10 / 8`** | `$0.5388` | `49.04s` | `5.46%` |
+| **`Tiered NVIDIA (Lightning -> Super-VL)`** | **`--routing tiered` (v0.2)** | **`26/30` (`86.67%`)** | **`10 / 10 / 6`** | `$0.4761` | `74.88s` | `13.26%` |
 | `nvidia/Nemotron-3_5-Lightning` | `branching` (v0.2) | `21/30` (`70.00%`) | `7 / 6 / 8` | **`$0.0821`** | **`26.31s`** | `24.77%` |
 | `deepseek-ai/DeepSeek-V4.1-Flash-1017` | `branching` (v0.2) | `19/30` (`63.33%`) | `9 / 5 / 5` | `$0.2810` | `77.97s` | **`77.15%`** |
+
+On the **20 tiered code tasks** (`10 Py + 10 JS`), `--routing tiered` achieves **`20/20` (`100%`) parity** with `Super-VL` at **`$0.1063` vs `$0.1893` (`43.84%` cost reduction)** (`12/20` `Lightning` fast-pass + `8/20` `Super-VL` escalated, `0` code failures).
+
+### 20-Task Cloud Nebius ConTree MicroVM Benchmark (`contree20_v2_nemotron_vl`)
+
+| Sandbox Backend | Passed (Py / JS) | Total Cost | Full-Task Wall-Clock | Warm MicroVM Exec (Mean / p50) | Cache & CoW Speedup |
+| :--- | :---: | ---: | ---: | ---: | :--- |
+| Local `HardenedSubprocessSandbox` | `20/20` (`10 / 10`) | `$0.1893` | `19.25s` | `1.54s` local probe | Host subprocess baseline |
+| **Cloud `NebiusMicroVMSandbox` (ConTree)** | **`20/20` (`10 / 10`)** | **`$0.1907`** | **`30.15s`** | **`6.00s` / `5.29s`** | **`4.74x` CoW `pytest` speedup** (`38.76s -> 8.17s`), `55/55` warm image hits |
 <!-- BENCHMARK_RESULTS_END -->
 
 ---
