@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from pricing import calculate_invoice_totals
 
 
@@ -24,9 +26,9 @@ def format_invoice_summary(
         tax_rate=tax_rate,
     )
 
-    # BUG: re-computing tax dollars via truncated float loses fractional cents again.
-    tax_dollars = int((totals["subtotal_cents"] - totals["discount_cents"]) * tax_rate) / 100.0
-    tax_cents = int(tax_dollars * 100)
+    # Round half-up to nearest cent to avoid truncation loss.
+    tax_dollars = int((totals["subtotal_cents"] - totals["discount_cents"]) * tax_rate + 0.5) / 100.0
+    tax_cents = int(tax_dollars * 100 + 0.5)
     total_cents = totals["subtotal_cents"] - totals["discount_cents"] + tax_cents
 
     return {

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 
 def calculate_invoice_totals(
     subtotal_cents: int,
@@ -25,10 +27,10 @@ def calculate_invoice_totals(
     if tax_rate < 0.0:
         raise ValueError("tax_rate must be non-negative")
 
-    # BUG: truncating float arithmetic drops fractional cents on discount and tax.
-    discount_cents = int(subtotal_cents * (discount_percent / 100.0))
+    # Round half-up to nearest cent to avoid truncation loss.
+    discount_cents = int(subtotal_cents * (discount_percent / 100.0) + 0.5)
     taxable_cents = subtotal_cents - discount_cents
-    tax_cents = int(taxable_cents * tax_rate)
+    tax_cents = int(taxable_cents * tax_rate + 0.5)
     total_cents = taxable_cents + tax_cents
 
     return {
