@@ -72,3 +72,9 @@ Last Updated: 2027-01-02 (Current CI: **`101/101` pytest passing** on `ubuntu-la
 - [x] Devpost submission `1367720` synced & verified live on `2026-12-31`: `2` HTML tables, `0` raw pipes, `0` `<code>` pills, `101/101` CI tests, live ConTree MicroVM runs, `Best Use of NVIDIA` $5K cash sponsor prize, `NVIDIA` + `Tavily` partner tools (editable until Mar 11, 2027 12:00 PM PST).
 - [x] Post-submission polish (`2027-01-02`): Published Devpost `#updates` changelog entry, set GitHub repo `homepage` URL to `https://devpost.com/software/patchsight-autonomous-visual-code-repair-agent`, scrubbed local machine paths and stale pre-ConTree counts across repo docs, and rebuilt reference submission kit PDF to Wave 15 truth.
 - [x] Delivered reusable ConTree handoff addon for external Git PRs project.
+
+## Spotless Audit & Hygiene Sync (DONE — `2027-01-02`)
+- [x] External sync: Devpost `#updates` post + Step 3 field `[17]` aligned (`101/101`, live ConTree MicroVM), YouTube description updated to `101/101` + ConTree + Devpost URL, GitHub `homepage` URL set to Devpost page.
+- [x] Repo & CI hygiene: Local path and stale-ref scrub (`a2d9966`) verified **GREEN** on GitHub Actions CI Run `53256734816` (`101/101` pytest on `ubuntu-latest`).
+- [x] Billing & runtime hygiene: `$24.77` remaining of `$29.50` (`$4.01` total Token Factory usage, `$0.00` ConTree Sandboxes Beta charges); `0` active background jobs / cloud VMs.
+- [x] Local deliverables: 4-page reference PDF kit rebuilt to `101/101` & visually verified; `0` `.md` files in downloads folder.
