@@ -1,0 +1,290 @@
+{
+  "wave": "wave16",
+  "hard_budget_cap_usd": 1.5,
+  "budget_cap_triggered": false,
+  "total_spend_usd": 0.666809,
+  "suites": {
+    "ablation30_v2_tiered_nvidia": {
+      "total": 30,
+      "passed": 26,
+      "pass_rate": 0.8667,
+      "pass_rate_pct": 86.67,
+      "total_cost_usd": 0.476133,
+      "mean_cost_usd": 0.015871,
+      "total_prompt_tokens": 1720095,
+      "total_cached_tokens": 228096,
+      "total_completion_tokens": 192910,
+      "total_tokens": 1913005,
+      "cached_token_ratio": 0.1326,
+      "cached_token_ratio_pct": 13.26,
+      "total_duration_ms": 2246361.89,
+      "mean_duration_ms": 74878.73,
+      "mean_duration_s": 74.88,
+      "mean_turns": 12.33,
+      "mean_verified_turns": 10.69,
+      "status_counts": {
+        "failed": 4,
+        "verified": 26
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 10,
+          "passed": 10,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.055789
+        },
+        "python_multifile": {
+          "total": 10,
+          "passed": 10,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.050525
+        },
+        "visual_ui": {
+          "total": 10,
+          "passed": 6,
+          "pass_rate": 0.6,
+          "total_cost_usd": 0.369818
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 9,
+          "passed": 9,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.049017
+        },
+        "hard": {
+          "total": 9,
+          "passed": 7,
+          "pass_rate": 0.7778,
+          "total_cost_usd": 0.225607
+        },
+        "medium": {
+          "total": 12,
+          "passed": 10,
+          "pass_rate": 0.8333,
+          "total_cost_usd": 0.201509
+        }
+      },
+      "failure_taxonomy_counts": {
+        "budget_exhausted": 2,
+        "visual_verification_failed": 2
+      },
+      "modes": [
+        "branching_vl_tavily"
+      ],
+      "mode": "branching_vl_tavily",
+      "provider": "nebius",
+      "model": "tiered:nvidia/Nemotron-3_5-Lightning->nvidia/Nemotron-3.5-Super-VL",
+      "fast_model": "nvidia/Nemotron-3_5-Lightning",
+      "primary_model": "nvidia/Nemotron-3.5-Super-VL",
+      "routing_strategy": "tiered",
+      "sandbox_backend": "subprocess",
+      "output_jsonl": "evals/results/ablation30_v2_tiered_nvidia.jsonl",
+      "tier_breakdown": {
+        "fast_pass_only_count": 12,
+        "fast_pass_verified_count": 12,
+        "escalated_count": 8,
+        "escalated_verified_count": 8,
+        "direct_visual_super_vl_count": 10,
+        "direct_visual_verified_count": 6
+      },
+      "comparison_vs_super_vl_30": {
+        "super_vl_total": 30,
+        "tiered_total": 30,
+        "super_vl_passed": 28,
+        "tiered_passed": 26,
+        "pass_delta": -2,
+        "total_cost_usd_super_vl": 0.538772,
+        "total_cost_usd_tiered": 0.476133,
+        "cost_savings_usd_all30": 0.062639,
+        "cost_savings_pct_all30": 11.63,
+        "code20_passed_super_vl": 20,
+        "code20_passed_tiered": 20,
+        "code20_pass_delta": 0,
+        "code20_cost_usd_super_vl": 0.189291,
+        "code20_cost_usd_tiered": 0.106315,
+        "code20_cost_savings_usd": 0.082976,
+        "cost_savings_pct_code20": 43.84
+      },
+      "failed_tasks": [
+        {
+          "task_id": "vis-forms-01",
+          "category": "visual_ui",
+          "difficulty": "medium",
+          "status": "failed",
+          "failure_taxonomy": "budget_exhausted",
+          "escalated": false,
+          "models_used": [
+            "nvidia/Nemotron-3.5-Super-VL"
+          ],
+          "turns_used": 22,
+          "cost_usd": 0.09849,
+          "duration_s": 603.26
+        },
+        {
+          "task_id": "vis-forms-10",
+          "category": "visual_ui",
+          "difficulty": "hard",
+          "status": "failed",
+          "failure_taxonomy": "budget_exhausted",
+          "escalated": false,
+          "models_used": [
+            "nvidia/Nemotron-3.5-Super-VL"
+          ],
+          "turns_used": 22,
+          "cost_usd": 0.081402,
+          "duration_s": 159.74
+        },
+        {
+          "task_id": "vis-pricing-02",
+          "category": "visual_ui",
+          "difficulty": "medium",
+          "status": "failed",
+          "failure_taxonomy": "visual_verification_failed",
+          "escalated": false,
+          "models_used": [
+            "nvidia/Nemotron-3.5-Super-VL"
+          ],
+          "turns_used": 24,
+          "cost_usd": 0.047744,
+          "duration_s": 104.53
+        },
+        {
+          "task_id": "vis-pricing-08",
+          "category": "visual_ui",
+          "difficulty": "hard",
+          "status": "failed",
+          "failure_taxonomy": "visual_verification_failed",
+          "escalated": false,
+          "models_used": [
+            "nvidia/Nemotron-3.5-Super-VL"
+          ],
+          "turns_used": 24,
+          "cost_usd": 0.066114,
+          "duration_s": 131.73
+        }
+      ]
+    },
+    "contree20_v2_nemotron_vl": {
+      "total": 20,
+      "passed": 20,
+      "pass_rate": 1.0,
+      "pass_rate_pct": 100.0,
+      "total_cost_usd": 0.190676,
+      "mean_cost_usd": 0.009534,
+      "total_prompt_tokens": 555078,
+      "total_cached_tokens": 8672,
+      "total_completion_tokens": 29149,
+      "total_tokens": 584227,
+      "cached_token_ratio": 0.0156,
+      "cached_token_ratio_pct": 1.56,
+      "total_duration_ms": 602902.76,
+      "mean_duration_ms": 30145.14,
+      "mean_duration_s": 30.15,
+      "mean_turns": 7.95,
+      "mean_verified_turns": 7.95,
+      "status_counts": {
+        "verified": 20
+      },
+      "by_category": {
+        "javascript_multifile": {
+          "total": 10,
+          "passed": 10,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.128583
+        },
+        "python_multifile": {
+          "total": 10,
+          "passed": 10,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.062093
+        }
+      },
+      "by_difficulty": {
+        "easy": {
+          "total": 6,
+          "passed": 6,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.042577
+        },
+        "hard": {
+          "total": 6,
+          "passed": 6,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.093623
+        },
+        "medium": {
+          "total": 8,
+          "passed": 8,
+          "pass_rate": 1.0,
+          "total_cost_usd": 0.054476
+        }
+      },
+      "failure_taxonomy_counts": {},
+      "modes": [
+        "branching_vl_tavily"
+      ],
+      "mode": "branching_vl_tavily",
+      "provider": "nebius",
+      "model": "nvidia/Nemotron-3.5-Super-VL",
+      "routing_strategy": "single",
+      "sandbox_backend": "nebius_microvm",
+      "output_jsonl": "evals/results/contree20_v2_nemotron_vl.jsonl",
+      "contree_microvm_telemetry": {
+        "total_runs": 0,
+        "cold_image_import_ms": {
+          "python": 1336.73,
+          "node": 1072.95
+        },
+        "cow_snapshot_build_ms": {
+          "python_pytest": 10485.79
+        },
+        "image_cache_hits": 0,
+        "cow_snapshot_runs": 0,
+        "cow_snapshot_cache_hits": 0,
+        "mean_exec_ms": 0.0,
+        "p50_exec_ms": 0.0,
+        "p95_exec_ms": 0.0,
+        "by_runtime": {},
+        "cow_pytest_speedup_x": null
+      },
+      "local_subprocess_probe_ms": {
+        "runs_per_task": 3,
+        "python_task_id": "py-billing-05",
+        "python_command": "pytest -q tests/test_05.py",
+        "python_runs_ms": [
+          7367.31,
+          4470.46,
+          4036.67
+        ],
+        "python_mean_ms": 5291.48,
+        "node_task_id": "js-store-06",
+        "node_command": "node --test tests/t06.test.mjs",
+        "node_runs_ms": [
+          416.49,
+          323.0,
+          290.52
+        ],
+        "node_mean_ms": 343.34,
+        "overall_mean_ms": 2817.41
+      },
+      "comparison_vs_local_subprocess_20": {
+        "local_total": 20,
+        "contree_total": 20,
+        "local_passed": 20,
+        "contree_passed": 20,
+        "passed_delta": 0,
+        "local_pass_rate_pct": 100.0,
+        "contree_pass_rate_pct": 100.0,
+        "local_total_cost_usd": 0.189291,
+        "contree_total_cost_usd": 0.190676,
+        "local_mean_duration_s": 19.25,
+        "contree_mean_duration_s": 30.15,
+        "wall_clock_overhead_s": 10.9,
+        "wall_clock_ratio_x": 1.57
+      },
+      "failed_tasks": []
+    }
+  }
+}

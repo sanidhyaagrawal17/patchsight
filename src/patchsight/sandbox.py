@@ -631,10 +631,35 @@ def _extract_result_state(result: Any) -> tuple[int, bool]:
     return exit_code, timed_out
 
 
+def _percentile(values: list[float], pct: float) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return round(ordered[0], 2)
+    rank = (pct / 100.0) * (len(ordered) - 1)
+    low = int(rank)
+    high = min(low + 1, len(ordered) - 1)
+    frac = rank - low
+    return round(ordered[low] + (ordered[high] - ordered[low]) * frac, 2)
+
+
 class NebiusMicroVMSandbox(SandboxBackend):
     """Adapter for Nebius Token Factory Sandboxes (``contree-sdk``) microVM execution."""
 
     name: str = "nebius_microvm"
+
+    @staticmethod
+    def _new_telemetry_stats() -> dict[str, Any]:
+        return {
+            "cold_image_import_ms": {},
+            "cow_snapshot_build_ms": {},
+            "total_runs": 0,
+            "image_cache_hits": 0,
+            "cow_snapshot_runs": 0,
+            "cow_snapshot_cache_hits": 0,
+            "exec_ms_by_runtime": {},
+        }
 
     def __init__(
         self,
@@ -659,6 +684,71 @@ class NebiusMicroVMSandbox(SandboxBackend):
         self._cache_lock = threading.Lock()
         self._image_cache: dict[str, str] = {}
         self._checkpoints: dict[str, object] = {}
+        self._telemetry_stats: dict[str, Any] = self._new_telemetry_stats()
+
+    def reset_telemetry(self) -> None:
+        """Reset accumulated ConTree microVM telemetry counters."""
+        with self._cache_lock:
+            self._telemetry_stats = self._new_telemetry_stats()
+
+    def get_telemetry_summary(self) -> dict[str, Any]:
+        """Return a thread-safe snapshot of ConTree microVM cache & latency telemetry."""
+        with self._cache_lock:
+            cold_imports = {
+                k: round(float(v), 2)
+                for k, v in self._telemetry_stats["cold_image_import_ms"].items()
+            }
+            cow_builds = {
+                k: round(float(v), 2)
+                for k, v in self._telemetry_stats["cow_snapshot_build_ms"].items()
+            }
+            total_runs = int(self._telemetry_stats["total_runs"])
+            image_cache_hits = int(self._telemetry_stats["image_cache_hits"])
+            cow_snapshot_runs = int(self._telemetry_stats["cow_snapshot_runs"])
+            cow_snapshot_cache_hits = int(self._telemetry_stats["cow_snapshot_cache_hits"])
+            exec_by_rt = {
+                k: list(v)
+                for k, v in self._telemetry_stats["exec_ms_by_runtime"].items()
+            }
+
+        by_runtime: dict[str, dict[str, Any]] = {}
+        all_exec_ms: list[float] = []
+        for rt, samples in sorted(exec_by_rt.items()):
+            all_exec_ms.extend(samples)
+            by_runtime[rt] = {
+                "runs": len(samples),
+                "mean_exec_ms": round(sum(samples) / len(samples), 2) if samples else 0.0,
+                "p50_exec_ms": _percentile(samples, 50.0),
+                "p95_exec_ms": _percentile(samples, 95.0),
+            }
+
+        mean_exec_ms = round(sum(all_exec_ms) / len(all_exec_ms), 2) if all_exec_ms else 0.0
+        p50_exec_ms = _percentile(all_exec_ms, 50.0)
+        p95_exec_ms = _percentile(all_exec_ms, 95.0)
+
+        cow_pytest_speedup_x: float | None = None
+        py_mean = by_runtime.get("python", {}).get("mean_exec_ms", 0.0)
+        if "python_pytest" in cow_builds and py_mean > 0.0:
+            cold_py_import = cold_imports.get("python", 0.0)
+            cow_pytest_build = cow_builds["python_pytest"]
+            cow_pytest_speedup_x = round(
+                (cold_py_import + cow_pytest_build + py_mean) / py_mean,
+                2,
+            )
+
+        return {
+            "total_runs": total_runs,
+            "cold_image_import_ms": cold_imports,
+            "cow_snapshot_build_ms": cow_builds,
+            "image_cache_hits": image_cache_hits,
+            "cow_snapshot_runs": cow_snapshot_runs,
+            "cow_snapshot_cache_hits": cow_snapshot_cache_hits,
+            "mean_exec_ms": mean_exec_ms,
+            "p50_exec_ms": p50_exec_ms,
+            "p95_exec_ms": p95_exec_ms,
+            "by_runtime": by_runtime,
+            "cow_pytest_speedup_x": cow_pytest_speedup_x,
+        }
 
     def is_available(self) -> bool:
         """Return True only when ``contree-sdk`` is installed and Nebius ConTree config is set."""
@@ -705,6 +795,128 @@ class NebiusMicroVMSandbox(SandboxBackend):
             "network_disabled": True,
         }
 
+    def _ensure_base_image(
+        self,
+        contree_sdk: Any,
+        runtime: str,
+        base_image_ref: str,
+    ) -> tuple[str, bool, float]:
+        sync_import_image = getattr(contree_sdk, "sync_import_image", None)
+        with self._cache_lock:
+            if runtime in self._image_cache:
+                return self._image_cache[runtime], True, 0.0
+            t_import = time.perf_counter()
+            if sync_import_image is not None:
+                imported_uuid = sync_import_image(
+                    base_image_ref,
+                    url=self.contree_url,
+                    token=self.api_key,
+                    project=self.project_id,
+                )
+                target = str(imported_uuid)
+            else:
+                target = base_image_ref
+            import_ms = round((time.perf_counter() - t_import) * 1000.0, 2)
+            self._image_cache[runtime] = target
+            self._telemetry_stats["cold_image_import_ms"][runtime] = import_ms
+            return target, False, import_ms
+
+    def _ensure_pytest_snapshot(
+        self,
+        contree_sdk: Any,
+        base_image_uuid: str,
+        timeout_sec: int,
+    ) -> tuple[str, bool, float]:
+        create_session = getattr(contree_sdk, "create_sync_sandbox_session", None)
+        session_cls = getattr(contree_sdk, "ContreeSession", None)
+        if create_session is None:
+            raise SandboxUnavailableError(
+                "Installed contree_sdk does not expose create_sync_sandbox_session."
+            )
+        with self._cache_lock:
+            if "python_pytest" in self._image_cache:
+                return self._image_cache["python_pytest"], True, 0.0
+            t_warm = time.perf_counter()
+            session_kwargs: dict[str, Any] = {
+                "image": base_image_uuid,
+                "url": self.contree_url,
+                "token": self.api_key,
+                "project": self.project_id,
+                "network_enabled": True,
+            }
+            if session_cls is not None:
+                session_kwargs["session_type"] = session_cls
+            with create_session(**session_kwargs) as warmup_session:
+                warm_res = warmup_session.run(
+                    "python3",
+                    args=("-m", "pip", "install", "-q", "--no-cache-dir", "pytest"),
+                    network_enabled=True,
+                    disposable=False,
+                    timeout=max(timeout_sec, 120),
+                    truncate_output_at=MAX_SANDBOX_STREAM_BYTES,
+                )
+                warm_exit, warm_timeout = _extract_result_state(warm_res)
+                if warm_exit != 0 or warm_timeout:
+                    warm_err = _extract_stream_text(getattr(warm_res, "stderr", ""))
+                    raise SandboxUnavailableError(
+                        f"Failed to bootstrap pytest in Nebius ConTree snapshot "
+                        f"(exit_code={warm_exit}, timed_out={warm_timeout}): {warm_err[:300]}"
+                    )
+                snapshot_uuid = getattr(warmup_session, "image_uuid", None)
+                snapshot_str = (
+                    str(snapshot_uuid).strip()
+                    if snapshot_uuid is not None and snapshot_uuid is not Ellipsis
+                    else ""
+                )
+                if not snapshot_str:
+                    raise SandboxUnavailableError(
+                        "Failed to bootstrap pytest in Nebius ConTree snapshot: "
+                        "warmup session did not return a snapshot image_uuid."
+                    )
+                warmup_ms = round((time.perf_counter() - t_warm) * 1000.0, 2)
+                self._image_cache["python_pytest"] = snapshot_str
+                self._telemetry_stats["cow_snapshot_build_ms"]["python_pytest"] = warmup_ms
+                return snapshot_str, False, warmup_ms
+
+    def _warmup_sync(
+        self,
+        *,
+        include_pytest: bool = True,
+        include_node: bool = True,
+        timeout_sec: int = 120,
+    ) -> dict[str, Any]:
+        import contree_sdk  # type: ignore[import-not-found]
+
+        py_image, _py_hit, _py_ms = self._ensure_base_image(
+            contree_sdk, "python", self.python_image
+        )
+        if include_pytest:
+            self._ensure_pytest_snapshot(contree_sdk, py_image, timeout_sec)
+        if include_node:
+            self._ensure_base_image(contree_sdk, "node", self.node_image)
+        return self.get_telemetry_summary()
+
+    async def warmup(
+        self,
+        *,
+        include_pytest: bool = True,
+        include_node: bool = True,
+        timeout_sec: int = 120,
+    ) -> dict[str, Any]:
+        """Pre-import base runtime images and build the CoW pytest snapshot."""
+        if not await asyncio.to_thread(self.is_available):
+            raise SandboxUnavailableError(
+                "NebiusMicroVMSandbox is unavailable. Install `contree-sdk` "
+                "(pip install -e '.[nebius-sandbox]') and configure NEBIUS_API_KEY, "
+                "NEBIUS_AI_PROJECT, and CONTREE_URL with Nebius Sandboxes beta access enabled."
+            )
+        return await asyncio.to_thread(
+            self._warmup_sync,
+            include_pytest=include_pytest,
+            include_node=include_node,
+            timeout_sec=timeout_sec,
+        )
+
     def _exec_remote(
         self,
         workspace_dir: Path,
@@ -719,7 +931,6 @@ class NebiusMicroVMSandbox(SandboxBackend):
         runtime, base_image_ref = self._select_runtime(posix_argv)
         workspace_files = collect_workspace_files(workspace_dir)
 
-        sync_import_image = getattr(contree_sdk, "sync_import_image", None)
         create_session = getattr(contree_sdk, "create_sync_sandbox_session", None)
         session_cls = getattr(contree_sdk, "ContreeSession", None)
         if create_session is None:
@@ -728,70 +939,31 @@ class NebiusMicroVMSandbox(SandboxBackend):
             )
 
         t0 = time.perf_counter()
+        image_cache_hit = False
+        image_import_ms = 0.0
+        cow_snapshot_used = False
+        cow_snapshot_cache_hit = False
+        cow_warmup_ms = 0.0
+        microvm_exec_ms = 0.0
 
         try:
             # 1. Import & cache base runtime image UUID (thread-safe)
-            with self._cache_lock:
-                if runtime not in self._image_cache:
-                    if sync_import_image is not None:
-                        imported_uuid = sync_import_image(
-                            base_image_ref,
-                            url=self.contree_url,
-                            token=self.api_key,
-                            project=self.project_id,
-                        )
-                        self._image_cache[runtime] = str(imported_uuid)
-                    else:
-                        self._image_cache[runtime] = base_image_ref
-                target_image = self._image_cache[runtime]
+            target_image, image_cache_hit, image_import_ms = self._ensure_base_image(
+                contree_sdk, runtime, base_image_ref
+            )
 
             # 2. Smart ConTree snapshot reuse: bootstrap pytest once on Python slim image (thread-safe)
             if runtime == "python" and self._needs_pytest(posix_argv):
-                with self._cache_lock:
-                    if "python_pytest" not in self._image_cache:
-                        session_kwargs: dict[str, Any] = {
-                            "image": target_image,
-                            "url": self.contree_url,
-                            "token": self.api_key,
-                            "project": self.project_id,
-                            "network_enabled": True,
-                        }
-                        if session_cls is not None:
-                            session_kwargs["session_type"] = session_cls
-                        with create_session(**session_kwargs) as warmup_session:
-                            warm_res = warmup_session.run(
-                                "python3",
-                                args=("-m", "pip", "install", "-q", "--no-cache-dir", "pytest"),
-                                network_enabled=True,
-                                disposable=False,
-                                timeout=max(timeout_sec, 120),
-                                truncate_output_at=MAX_SANDBOX_STREAM_BYTES,
-                            )
-                            warm_exit, warm_timeout = _extract_result_state(warm_res)
-                            if warm_exit != 0 or warm_timeout:
-                                warm_err = _extract_stream_text(getattr(warm_res, "stderr", ""))
-                                raise SandboxUnavailableError(
-                                    f"Failed to bootstrap pytest in Nebius ConTree snapshot "
-                                    f"(exit_code={warm_exit}, timed_out={warm_timeout}): {warm_err[:300]}"
-                                )
-                            snapshot_uuid = getattr(warmup_session, "image_uuid", None)
-                            snapshot_str = (
-                                str(snapshot_uuid).strip()
-                                if snapshot_uuid is not None and snapshot_uuid is not Ellipsis
-                                else ""
-                            )
-                            if not snapshot_str:
-                                raise SandboxUnavailableError(
-                                    "Failed to bootstrap pytest in Nebius ConTree snapshot: "
-                                    "warmup session did not return a snapshot image_uuid."
-                                )
-                            self._image_cache["python_pytest"] = snapshot_str
-                    target_image = self._image_cache["python_pytest"]
+                cow_snapshot_used = True
+                target_image, cow_snapshot_cache_hit, cow_warmup_ms = (
+                    self._ensure_pytest_snapshot(contree_sdk, target_image, timeout_sec)
+                )
 
             # 3. Build sanitized Linux MicroVM environment (zero host secrets / Windows paths)
             remote_env: dict[str, str] = {
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "PYTHONUNBUFFERED": "1",
+                "PYTHONPATH": "/workspace",
                 "HOME": "/tmp",
                 "TMPDIR": "/tmp",
                 "LANG": "C.UTF-8",
@@ -812,6 +984,7 @@ class NebiusMicroVMSandbox(SandboxBackend):
             if session_cls is not None:
                 run_session_kwargs["session_type"] = session_cls
 
+            t_exec = time.perf_counter()
             with create_session(**run_session_kwargs) as session:
                 result = session.run(
                     posix_argv[0],
@@ -824,6 +997,7 @@ class NebiusMicroVMSandbox(SandboxBackend):
                     disposable=True,
                     truncate_output_at=MAX_SANDBOX_STREAM_BYTES,
                 )
+            microvm_exec_ms = round((time.perf_counter() - t_exec) * 1000.0, 2)
         except (SandboxSecurityError, SandboxUnavailableError):
             raise
         except Exception as exc:
@@ -847,6 +1021,18 @@ class NebiusMicroVMSandbox(SandboxBackend):
                 f"Nebius ConTree execution failed: {exc}"
             ) from exc
 
+        with self._cache_lock:
+            self._telemetry_stats["total_runs"] += 1
+            if image_cache_hit:
+                self._telemetry_stats["image_cache_hits"] += 1
+            if cow_snapshot_used:
+                self._telemetry_stats["cow_snapshot_runs"] += 1
+            if cow_snapshot_cache_hit:
+                self._telemetry_stats["cow_snapshot_cache_hits"] += 1
+            self._telemetry_stats["exec_ms_by_runtime"].setdefault(runtime, []).append(
+                microvm_exec_ms
+            )
+
         exit_code, timed_out = _extract_result_state(result)
         stdout = _extract_stream_text(getattr(result, "stdout", ""))
         stderr = _extract_stream_text(getattr(result, "stderr", ""))
@@ -860,6 +1046,16 @@ class NebiusMicroVMSandbox(SandboxBackend):
             backend=self.name,
             command=" ".join(posix_argv),
             timed_out=timed_out,
+            telemetry={
+                "runtime": runtime,
+                "image_cache_hit": image_cache_hit,
+                "cow_snapshot_used": cow_snapshot_used,
+                "cow_snapshot_cache_hit": cow_snapshot_cache_hit,
+                "image_import_ms": round(image_import_ms, 2),
+                "cow_warmup_ms": round(cow_warmup_ms, 2),
+                "microvm_exec_ms": round(microvm_exec_ms, 2),
+                "files_uploaded": len(workspace_files),
+            },
         )
 
     async def run(
@@ -875,6 +1071,20 @@ class NebiusMicroVMSandbox(SandboxBackend):
                 "NEBIUS_AI_PROJECT, and CONTREE_URL with Nebius Sandboxes beta access enabled."
             )
 
+        is_warm = False
+        try:
+            posix_argv = normalize_posix_command(parse_safe_command(command))
+            runtime, _img = self._select_runtime(posix_argv)
+            needs_pytest = runtime == "python" and self._needs_pytest(posix_argv)
+            with self._cache_lock:
+                is_warm = (runtime in self._image_cache) and (
+                    not needs_pytest or "python_pytest" in self._image_cache
+                )
+        except SandboxSecurityError:
+            is_warm = True
+
+        outer_timeout = (timeout_sec + 30) if is_warm else max(timeout_sec + 120, 180)
+
         t0 = time.perf_counter()
         try:
             return await asyncio.wait_for(
@@ -885,7 +1095,7 @@ class NebiusMicroVMSandbox(SandboxBackend):
                     timeout_sec,
                     None,
                 ),
-                timeout=timeout_sec + 30,
+                timeout=outer_timeout,
             )
         except asyncio.TimeoutError:
             duration_ms = int((time.perf_counter() - t0) * 1000)

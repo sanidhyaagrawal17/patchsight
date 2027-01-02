@@ -70,6 +70,11 @@ def _render_report(report: RepairReport) -> None:
 
     table.add_row("Status", status_text)
     table.add_row("Provider / Model", f"{report.provider or '-'} / {report.model or '-'}")
+    if report.routing_strategy == "tiered":
+        routing_label = "tiered (escalated)" if report.escalated else "tiered (fast-pass)"
+    else:
+        routing_label = "single"
+    table.add_row("Routing", routing_label)
     table.add_row("Sandbox", sandbox_backend)
     table.add_row("Winning Branch", report.winning_branch_id or "none")
     table.add_row("Modified Files", modified_files)
@@ -122,6 +127,7 @@ def fix(
     tavily: bool = typer.Option(True, "--tavily/--no-tavily", help="Enable Tavily web/doc search tool."),
     vision: bool = typer.Option(True, "--vision/--no-vision", help="Enable visual verification pass."),
     sandbox: str = typer.Option("auto", "--sandbox", help="Sandbox backend (auto, nebius_microvm, docker, subprocess)."),
+    routing: str = typer.Option("single", "--routing", help="Model routing strategy (single, tiered)."),
     apply: bool = typer.Option(False, "--apply", help="Apply the winning verified patch to repo_path."),
     trace_out: Path | None = typer.Option(None, "--trace-out", help="JSON trajectory output path."),
     sft_out: Path | None = typer.Option(None, "--sft-out", help="Optional SFT dataset output path."),
@@ -131,6 +137,12 @@ def fix(
     pr_base: str = typer.Option("main", "--pr-base", help="Base branch name for --open-pr."),
 ) -> None:
     """Run PatchSight autonomous repair against a repository."""
+    normalized_routing = routing.strip().lower()
+    if normalized_routing not in {"single", "tiered"}:
+        raise typer.BadParameter(
+            f"Expected 'single' or 'tiered' for --routing, got {routing!r}."
+        )
+
     settings = Settings()
     if provider:
         settings.default_provider = settings.resolve_provider(provider)
@@ -150,6 +162,7 @@ def fix(
         enable_tavily=tavily,
         enable_vision=vision,
         sandbox_backend=sandbox,
+        routing_strategy=normalized_routing,  # type: ignore[arg-type]
     )
 
     agent = _build_agent(settings)
@@ -374,8 +387,15 @@ def eval_cmd(
     category: str | None = typer.Option(None, "--category", help="Optional task category filter."),
     concurrency: int = typer.Option(1, "--concurrency", min=1, max=32, help="Max concurrent eval tasks."),
     sft_out: Path | None = typer.Option(None, "--sft-out", help="Optional SFT JSONL output path."),
+    routing: str = typer.Option("single", "--routing", help="Model routing strategy (single, tiered)."),
+    sandbox: str = typer.Option("auto", "--sandbox", help="Sandbox backend (auto, nebius_microvm, docker, subprocess)."),
 ) -> None:
     """Run the PatchSight benchmark suite when `evals.runner` is installed."""
+    normalized_routing = routing.strip().lower()
+    if normalized_routing not in {"single", "tiered"}:
+        raise typer.BadParameter(
+            f"Expected 'single' or 'tiered' for --routing, got {routing!r}."
+        )
     try:
         runner = importlib.import_module("evals.runner")
     except ModuleNotFoundError:
@@ -400,6 +420,8 @@ def eval_cmd(
         "category": category,
         "concurrency": concurrency,
         "sft_output": str(sft_out) if sft_out else None,
+        "routing_strategy": normalized_routing,
+        "sandbox_backend": sandbox,
     }
     result = run_fn(**kwargs)
     if asyncio.iscoroutine(result):

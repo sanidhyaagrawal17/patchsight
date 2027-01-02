@@ -1,0 +1,68 @@
+name: PatchSight Autonomous PR Repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_branch:
+        description: "Target branch to check out and open the repair PR against"
+        required: true
+        default: "demo/billing-tax-bug"
+        type: string
+      repo_path:
+        description: "Target repository or subdirectory path to repair"
+        required: true
+        default: "./examples/python_billing_bug"
+        type: string
+      test_command:
+        description: "Verification test command to execute inside the sandbox"
+        required: true
+        default: "python -m pytest -q"
+        type: string
+      problem_statement:
+        description: "Description of the bug or failing assertion"
+        required: true
+        default: "Invoice total calculation drops fractional tax cents across pricing.py and formatter.py when discount coupons are applied."
+        type: string
+      routing:
+        description: "Model routing strategy (tiered or single)"
+        required: true
+        default: "tiered"
+        type: choice
+        options:
+          - tiered
+          - single
+      pr_title:
+        description: "Optional custom Pull Request title"
+        required: false
+        default: "fix(billing): repair fractional coupon discount and tax rounding"
+        type: string
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_branch }}
+          fetch-depth: 0
+
+      - name: Run PatchSight autonomous repair and open PR
+        uses: ./
+        with:
+          repo_path: ${{ inputs.repo_path }}
+          test_command: ${{ inputs.test_command }}
+          problem_statement: ${{ inputs.problem_statement }}
+          routing: ${{ inputs.routing }}
+          apply_patch: "true"
+          create_pr: "true"
+          pr_base: ${{ inputs.base_branch }}
+          pr_title: ${{ inputs.pr_title }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          nebius_api_key: ${{ secrets.NEBIUS_API_KEY }}
+          tavily_api_key: ${{ secrets.TAVILY_API_KEY }}

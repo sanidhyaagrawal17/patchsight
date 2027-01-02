@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, "demo/**"]
 
 permissions:
   contents: read
@@ -39,3 +39,8 @@ jobs:
 
       - name: Run environment diagnostics
         run: patchsight doctor
+
+      - name: Verify repaired example suite on demo PRs
+        if: startsWith(github.base_ref, 'demo/')
+        working-directory: examples/python_billing_bug
+        run: python -m pytest -v

@@ -12,6 +12,9 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+RoutingStrategy = Literal["single", "tiered"]
+
+
 class TokenUsage(BaseModel):
     """Token counts and computed cost in USD for one or more LLM calls."""
 
@@ -87,6 +90,7 @@ class SandboxResult(BaseModel):
     backend: str = "local"
     command: str = ""
     timed_out: bool = False
+    telemetry: dict[str, Any] = Field(default_factory=dict)
 
 
 class BranchResult(BaseModel):
@@ -94,6 +98,7 @@ class BranchResult(BaseModel):
 
     branch_id: str
     strategy: str
+    model: str = ""
     verified: bool = False
     patch_diff: str = ""
     files_modified: list[str] = Field(default_factory=list)
@@ -120,6 +125,7 @@ class RepairRequest(BaseModel):
     enable_tavily: bool = True
     enable_vision: bool = True
     sandbox_backend: Literal["auto", "nebius_microvm", "docker", "subprocess"] = "auto"
+    routing_strategy: RoutingStrategy = "single"
 
 
 class RepairReport(BaseModel):
@@ -136,4 +142,7 @@ class RepairReport(BaseModel):
     total_duration_ms: float = 0.0
     provider: str = ""
     model: str = ""
+    routing_strategy: RoutingStrategy = "single"
+    escalated: bool = False
+    models_used: list[str] = Field(default_factory=list)
     failure_taxonomy: str | None = None

@@ -41,6 +41,34 @@ inputs:
     description: "Apply the verified winning patch to the workspace."
     required: false
     default: "false"
+  repo_path:
+    description: "Target repository or subdirectory path to repair."
+    required: false
+    default: "."
+  routing:
+    description: "Model routing strategy (single or tiered)."
+    required: false
+    default: "single"
+  create_pr:
+    description: "Commit the verified patch to a new branch and open a GitHub Pull Request via gh CLI."
+    required: false
+    default: "false"
+  github_token:
+    description: "GitHub token with contents:write and pull-requests:write for create_pr."
+    required: false
+    default: ""
+  pr_base:
+    description: "Target base branch for the opened Pull Request (defaults to current branch)."
+    required: false
+    default: ""
+  pr_branch_prefix:
+    description: "Branch prefix for automated repair Pull Requests."
+    required: false
+    default: "patchsight/fix"
+  pr_title:
+    description: "Optional custom Pull Request title."
+    required: false
+    default: ""
   nebius_api_key:
     description: "Nebius Token Factory API key."
     required: false
@@ -67,6 +95,9 @@ outputs:
   report_path:
     description: "Path to the emitted RepairReport JSON file."
     value: ${{ steps.run_patchsight.outputs.report_path }}
+  pr_url:
+    description: "URL of the opened GitHub Pull Request when create_pr is true."
+    value: ${{ steps.open_repair_pr.outputs.pr_url }}
 
 runs:
   using: "composite"
@@ -109,10 +140,14 @@ runs:
         INPUT_MAX_TURNS: ${{ inputs.max_turns }}
         INPUT_ENABLE_BRANCHING: ${{ inputs.enable_branching }}
         INPUT_APPLY_PATCH: ${{ inputs.apply_patch }}
+        INPUT_REPO_PATH: ${{ inputs.repo_path }}
+        INPUT_ROUTING: ${{ inputs.routing }}
+        INPUT_CREATE_PR: ${{ inputs.create_pr }}
       run: |
         REPORT_PATH="${RUNNER_TEMP}/patchsight-report.json"
+        TARGET_PATH="${INPUT_REPO_PATH:-.}"
         ARGS=(
-          "."
+          "$TARGET_PATH"
           --test-cmd "$INPUT_TEST_COMMAND"
           --problem "$INPUT_PROBLEM_STATEMENT"
           --provider "$INPUT_PROVIDER"
@@ -122,6 +157,9 @@ runs:
 
         if [ -n "$INPUT_MODEL" ]; then
           ARGS+=(--model "$INPUT_MODEL")
+        fi
+        if [ -n "$INPUT_ROUTING" ] && [ "$INPUT_ROUTING" != "single" ]; then
+          ARGS+=(--routing "$INPUT_ROUTING")
         fi
         if [ -n "$INPUT_PREVIEW_URL" ]; then
           ARGS+=(--preview-url "$INPUT_PREVIEW_URL")
@@ -134,7 +172,7 @@ runs:
         else
           ARGS+=(--no-branching)
         fi
-        if [ "$INPUT_APPLY_PATCH" = "true" ]; then
+        if [ "$INPUT_APPLY_PATCH" = "true" ] || [ "$INPUT_CREATE_PR" = "true" ]; then
           ARGS+=(--apply)
         fi
 
@@ -152,6 +190,9 @@ runs:
         verified = str(bool(data.get("verified", False))).lower()
         cost_usd = str(data.get("total_usage", {}).get("cost_usd", 0.0))
         patch_diff = data.get("patch_diff", "")
+        routing_label = str(data.get("routing_strategy", "single"))
+        if data.get("escalated"):
+            routing_label = f"{routing_label} (escalated)"
         delimiter = f"PATCH_DIFF_{uuid.uuid4().hex}"
 
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
@@ -169,6 +210,7 @@ runs:
                 f"- **Verified:** `{verified}`",
                 f"- **Status:** `{data.get('status', 'unknown')}`",
                 f"- **Model:** `{data.get('model', '-')}`",
+                f"- **Routing:** `{routing_label}`",
                 f"- **Cost (USD):** `${cost_usd}`",
                 f"- **Duration (ms):** `{data.get('total_duration_ms', 0)}`",
             ]
@@ -181,3 +223,231 @@ runs:
         PY
 
         exit ${FIX_EXIT}
+
+    - name: Open verified Pull Request
+      id: open_repair_pr
+      if: ${{ inputs.create_pr == 'true' && steps.run_patchsight.outputs.verified == 'true' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        INPUT_PR_BASE: ${{ inputs.pr_base }}
+        INPUT_PR_BRANCH_PREFIX: ${{ inputs.pr_branch_prefix }}
+        INPUT_PR_TITLE: ${{ inputs.pr_title }}
+        INPUT_PROBLEM_STATEMENT: ${{ inputs.problem_statement }}
+        INPUT_REPO_PATH: ${{ inputs.repo_path }}
+        INPUT_TEST_COMMAND: ${{ inputs.test_command }}
+        REPORT_PATH: ${{ steps.run_patchsight.outputs.report_path }}
+      run: |
+        python - <<'PY'
+        import json
+        import os
+        import re
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        def run_cmd(argv: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(argv, check=check, capture_output=True, text=True)
+
+        gh_token = os.environ.get("GH_TOKEN", "").strip()
+        if not gh_token:
+            print(
+                "Error: github_token input is required when create_pr is true.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        report_path = Path(os.environ.get("REPORT_PATH", ""))
+        if not report_path.is_file():
+            print(f"Error: Repair report not found at {report_path}.", file=sys.stderr)
+            sys.exit(1)
+
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        run_id = str(report.get("run_id") or "repair")
+        routing_strategy = str(report.get("routing_strategy") or "single")
+        escalated = bool(report.get("escalated", False))
+        routing_display = f"{routing_strategy} (escalated)" if escalated else routing_strategy
+        winning_branch_id = str(report.get("winning_branch_id") or "-")
+        summary = str(report.get("summary") or "").strip()
+        patch_diff = str(report.get("patch_diff") or "").strip()
+        total_usage = report.get("total_usage") or {}
+        total_duration_ms = float(report.get("total_duration_ms") or 0.0)
+        branches = report.get("branches") or []
+
+        winning_branch = next(
+            (b for b in branches if b.get("branch_id") == winning_branch_id),
+            branches[0] if branches else {},
+        )
+
+        models_seen: list[str] = []
+        for branch in branches:
+            for turn in branch.get("turns") or []:
+                turn_model = str(turn.get("model") or "").strip()
+                if turn_model and turn_model not in models_seen:
+                    models_seen.append(turn_model)
+        if not models_seen and report.get("model"):
+            models_seen.append(str(report["model"]))
+        models_display = ", ".join(models_seen) if models_seen else "-"
+
+        sandbox_result = (winning_branch or {}).get("sandbox_result") or {}
+        sandbox_backend = str(sandbox_result.get("backend") or "subprocess")
+        test_command = (
+            os.environ.get("INPUT_TEST_COMMAND", "").strip()
+            or str(sandbox_result.get("command") or "-")
+        )
+
+        base_branch = (
+            os.environ.get("INPUT_PR_BASE", "").strip()
+            or os.environ.get("GITHUB_REF_NAME", "").strip()
+            or "main"
+        )
+
+        raw_prefix = os.environ.get("INPUT_PR_BRANCH_PREFIX", "patchsight/fix").strip() or "patchsight/fix"
+        branch_prefix = re.sub(r"[^a-zA-Z0-9/_-]", "-", raw_prefix).strip("/") or "patchsight/fix"
+        run_slug = re.sub(r"[^a-zA-Z0-9._-]", "-", run_id).strip("-") or "repair"
+        head_branch = f"{branch_prefix}/{run_slug}"
+
+        status_proc = run_cmd(["git", "status", "--porcelain"])
+        if not status_proc.stdout.strip():
+            print(
+                "Error: Verified run produced no working-tree modifications to commit.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        pr_title = (
+            os.environ.get("INPUT_PR_TITLE", "").strip()
+            or f"fix(patchsight): automated verified repair ({run_id})"
+        )
+
+        run_cmd(["git", "config", "user.name", "github-actions[bot]"])
+        run_cmd(
+            [
+                "git",
+                "config",
+                "user.email",
+                "41898282+github-actions[bot]@users.noreply.github.com",
+            ]
+        )
+        run_cmd(["git", "checkout", "-B", head_branch])
+        run_cmd(["git", "add", "-A"])
+
+        staged_files_proc = run_cmd(["git", "diff", "--cached", "--name-only"])
+        modified_files = [
+            line.strip()
+            for line in staged_files_proc.stdout.splitlines()
+            if line.strip()
+        ]
+        if not modified_files:
+            modified_files = [
+                str(f) for f in (winning_branch or {}).get("files_modified") or []
+            ]
+
+        run_cmd(["git", "commit", "-m", pr_title])
+        run_cmd(["git", "push", "-u", "origin", head_branch])
+
+        prompt_tokens = int(total_usage.get("prompt_tokens", 0))
+        cached_tokens = int(total_usage.get("cached_tokens", 0))
+        completion_tokens = int(total_usage.get("completion_tokens", 0))
+        total_tokens = int(total_usage.get("total_tokens", 0))
+        cost_usd = float(total_usage.get("cost_usd", 0.0))
+
+        server_url = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
+        repo_slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
+        gh_run_id = os.environ.get("GITHUB_RUN_ID", "").strip()
+        workflow_run_url = (
+            f"{server_url}/{repo_slug}/actions/runs/{gh_run_id}"
+            if repo_slug and gh_run_id
+            else "-"
+        )
+
+        body_lines = [
+            "## PatchSight Automated Repair Report",
+            "",
+            "### Root Cause and Fix Summary",
+            summary or "PatchSight generated and verified a patch that resolves the failing test suite.",
+            "",
+        ]
+        if modified_files:
+            body_lines.append("**Modified Files:**")
+            for file_path in modified_files:
+                body_lines.append(f"- `{file_path}`")
+            body_lines.append("")
+
+        body_lines.extend(
+            [
+                "### Verification Telemetry",
+                "",
+                "| Metric | Value |",
+                "| --- | --- |",
+                f"| Run ID | `{run_id}` |",
+                "| Verification Status | `VERIFIED` |",
+                f"| Model(s) | `{models_display}` |",
+                f"| Routing Strategy | `{routing_display}` |",
+                f"| Winning Branch | `{winning_branch_id}` |",
+                f"| Sandbox Backend | `{sandbox_backend}` |",
+                f"| Test Command | `{test_command}` |",
+                f"| Tokens (Prompt / Cached / Completion / Total) | `{prompt_tokens} / {cached_tokens} / {completion_tokens} / {total_tokens}` |",
+                f"| API Cost (USD) | `${cost_usd:.6f}` |",
+                f"| Wall-Clock Duration | `{total_duration_ms / 1000.0:.2f} s ({total_duration_ms:.0f} ms)` |",
+                f"| Workflow Run | {workflow_run_url} |",
+                "",
+                "### Verified Unified Diff",
+                "",
+                "```diff",
+                patch_diff or "# Diff omitted (empty patch_diff in report)",
+                "```",
+                "",
+            ]
+        )
+
+        body_path = Path(os.environ["RUNNER_TEMP"]) / "patchsight-pr-body.md"
+        body_path.write_text("\n".join(body_lines), encoding="utf-8")
+
+        pr_proc = run_cmd(
+            [
+                "gh",
+                "pr",
+                "create",
+                "--base",
+                base_branch,
+                "--head",
+                head_branch,
+                "--title",
+                pr_title,
+                "--body-file",
+                str(body_path),
+            ]
+        )
+        pr_lines = [line.strip() for line in pr_proc.stdout.splitlines() if line.strip()]
+        pr_url = pr_lines[-1] if pr_lines else ""
+
+        head_sha = run_cmd(["git", "rev-parse", "HEAD"]).stdout.strip()
+        if repo_slug and head_sha and workflow_run_url != "-":
+            run_cmd(
+                [
+                    "gh",
+                    "api",
+                    "--method",
+                    "POST",
+                    f"repos/{repo_slug}/statuses/{head_sha}",
+                    "-f",
+                    "state=success",
+                    "-f",
+                    "context=PatchSight / Verified Sandbox Repair",
+                    "-f",
+                    f"description=Verified ({routing_display}, ${cost_usd:.4f}, {total_duration_ms/1000.0:.1f}s)",
+                    "-f",
+                    f"target_url={workflow_run_url}",
+                ],
+                check=False,
+            )
+
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"pr_url={pr_url}\n")
+
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_path and pr_url:
+            with open(summary_path, "a", encoding="utf-8") as sf:
+                sf.write(f"\n- **Pull Request:** {pr_url}\n")
+        PY

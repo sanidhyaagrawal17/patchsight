@@ -34,6 +34,10 @@ class EvalResult(BaseModel):
     mode: str
     provider: str = ""
     model: str = ""
+    routing_strategy: str = "single"
+    escalated: bool = False
+    models_used: list[str] = Field(default_factory=list)
+    sandbox_backend: str = "auto"
     verified: bool
     status: str
     winning_branch_id: str | None = None
@@ -63,3 +67,5 @@ class EvalSummary(BaseModel):
     mean_duration_ms: float = 0.0
     cached_token_ratio: float = 0.0
     modes: list[str] = Field(default_factory=list)
+    escalated_count: int = 0
+    fast_pass_count: int = 0

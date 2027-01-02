@@ -18,7 +18,7 @@ from patchsight.agent import PatchSightAgent
 from patchsight.config import Settings
 from patchsight.llm_client import LLMClient
 from patchsight.models import RepairReport, RepairRequest
-from patchsight.sandbox import HardenedSubprocessSandbox, SandboxBackend
+from patchsight.sandbox import HardenedSubprocessSandbox, SandboxBackend, create_sandbox
 from patchsight.workspace import _rmtree_force
 
 CODEBASES_ROOT = Path(__file__).resolve().parent / "suite_core100" / "codebases"
@@ -209,6 +209,8 @@ class EvalRunner:
         timeout_sec: int = 30,
         concurrency: int = 1,
         sft_output_path: Path | None = None,
+        routing_strategy: str = "single",
+        sandbox_backend: str = "auto",
     ) -> None:
         if mode not in MODE_CONFIGS:
             raise ValueError(f"Unsupported mode {mode!r}; expected one of {sorted(MODE_CONFIGS)}")
@@ -221,6 +223,9 @@ class EvalRunner:
         self.timeout_sec = timeout_sec
         self.concurrency = max(1, concurrency)
         self.sft_output_path = Path(sft_output_path) if sft_output_path is not None else None
+        self.routing_strategy = routing_strategy
+        self.sandbox_backend = sandbox_backend
+        self.last_sandbox_telemetry: dict[str, Any] = {}
 
     async def _run_task_with_sft(self, task: EvalTask) -> tuple[EvalResult, list[str]]:
         """Materialize and execute a single EvalTask, capturing any SFT lines."""
@@ -260,6 +265,8 @@ class EvalRunner:
                     enable_branching=mode_cfg["enable_branching"],
                     enable_tavily=mode_cfg["enable_tavily"],
                     enable_vision=mode_cfg["enable_vision"],
+                    sandbox_backend=self.sandbox_backend,  # type: ignore[arg-type]
+                    routing_strategy=self.routing_strategy,  # type: ignore[arg-type]
                 )
                 return await agent.run(req, sft_output_path=tmp_sft_path)
 
@@ -276,6 +283,19 @@ class EvalRunner:
                     if line:
                         sft_lines.append(line)
 
+            resolved_sb_backend = self.sandbox_backend
+            winning_b = next(
+                (b for b in report.branches if b.branch_id == report.winning_branch_id),
+                None,
+            )
+            if winning_b is not None and winning_b.sandbox_result is not None:
+                resolved_sb_backend = winning_b.sandbox_result.backend
+            else:
+                for b in report.branches:
+                    if b.sandbox_result is not None:
+                        resolved_sb_backend = b.sandbox_result.backend
+                        break
+
             result = EvalResult(
                 task_id=task.task_id,
                 category=task.category,
@@ -283,6 +303,10 @@ class EvalRunner:
                 mode=self.mode,
                 provider=report.provider or (self.provider or ""),
                 model=report.model or (self.model or ""),
+                routing_strategy=report.routing_strategy,
+                escalated=report.escalated,
+                models_used=list(report.models_used),
+                sandbox_backend=resolved_sb_backend,
                 verified=report.verified,
                 status=report.status,
                 winning_branch_id=report.winning_branch_id,
@@ -307,6 +331,10 @@ class EvalRunner:
                 mode=self.mode,
                 provider=self.provider or "",
                 model=self.model or "",
+                routing_strategy=self.routing_strategy,
+                escalated=False,
+                models_used=[],
+                sandbox_backend=self.sandbox_backend,
                 verified=False,
                 status="error",
                 winning_branch_id=None,
@@ -357,12 +385,22 @@ class EvalRunner:
         sem = asyncio.Semaphore(max(1, self.concurrency))
         write_lock = asyncio.Lock()
 
-        sft_fh = (
-            self.sft_output_path.open("a", encoding="utf-8")
-            if self.sft_output_path is not None
-            else None
-        )
+        shared_sb: SandboxBackend | None = None
+        sft_fh = None
         try:
+            if self._sandbox is None and self.sandbox_backend in {"nebius", "nebius_microvm"}:
+                shared_sb = await asyncio.to_thread(
+                    create_sandbox, "nebius_microvm", settings=self.settings
+                )
+                if hasattr(shared_sb, "warmup"):
+                    await shared_sb.warmup()
+                self._sandbox = shared_sb
+
+            sft_fh = (
+                self.sft_output_path.open("a", encoding="utf-8")
+                if self.sft_output_path is not None
+                else None
+            )
             with out_path.open("a", encoding="utf-8") as fh:
                 async def _worker(task: EvalTask) -> None:
                     async with sem:
@@ -381,6 +419,11 @@ class EvalRunner:
         finally:
             if sft_fh is not None:
                 sft_fh.close()
+            if shared_sb is not None:
+                self._sandbox = None
+                if hasattr(shared_sb, "get_telemetry_summary"):
+                    self.last_sandbox_telemetry = shared_sb.get_telemetry_summary()
+                await shared_sb.aclose()
 
         return results
 
@@ -425,6 +468,12 @@ def summarize_results(results: list[EvalResult]) -> EvalSummary:
             )
 
     modes = sorted({r.mode for r in results if r.mode})
+    escalated_count = sum(1 for r in results if r.escalated)
+    fast_pass_count = sum(
+        1
+        for r in results
+        if r.routing_strategy == "tiered" and r.verified and not r.escalated
+    )
     return EvalSummary(
         total=total,
         passed=passed,
@@ -437,6 +486,8 @@ def summarize_results(results: list[EvalResult]) -> EvalSummary:
         mean_duration_ms=round(total_duration / total, 2),
         cached_token_ratio=round(total_cached / total_prompt, 4) if total_prompt else 0.0,
         modes=modes,
+        escalated_count=escalated_count,
+        fast_pass_count=fast_pass_count,
     )
 
 
@@ -541,6 +592,8 @@ async def run_eval(
     concurrency: int = 1,
     sft_output: str | None = None,
     task_ids: list[str] | None = None,
+    routing_strategy: str = "single",
+    sandbox_backend: str = "auto",
 ) -> EvalSummary:
     """CLI entrypoint invoked by ``patchsight eval``."""
     from evals.suite_core100.catalog import get_all_tasks
@@ -560,6 +613,8 @@ async def run_eval(
         model=model,
         concurrency=concurrency,
         sft_output_path=Path(sft_output) if sft_output else None,
+        routing_strategy=routing_strategy,
+        sandbox_backend=sandbox_backend,
     )
     results = await runner.run_suite(tasks, out_path)
     summary = summarize_results(results)

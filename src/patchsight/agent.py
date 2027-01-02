@@ -141,6 +141,13 @@ def _format_initial_user_prompt(
     return "\n\n".join(parts)
 
 
+def _is_visual_request(request: RepairRequest) -> bool:
+    """Return True when the repair request sends or requires visual/image evidence."""
+    return bool(request.screenshot_path) or (
+        request.enable_vision and bool(request.preview_url or request.visual_spec)
+    )
+
+
 def _should_route_visual_to_host(request: RepairRequest) -> bool:
     """Return True when a task requires local Chromium/Playwright browser execution."""
     if request.enable_vision and (request.preview_url or request.visual_spec):
@@ -372,6 +379,7 @@ class PatchSightAgent:
             run_id=run_id,
             branch_id=branch_id,
             strategy=strategy,
+            model=model,
         )
 
         for turn_idx in range(1, request.max_turns + 1):
@@ -631,6 +639,7 @@ class PatchSightAgent:
         result = BranchResult(
             branch_id=branch_id,
             strategy=strategy,
+            model=model,
             verified=verified,
             patch_diff=patch_diff,
             files_modified=files_modified,
@@ -644,6 +653,7 @@ class PatchSightAgent:
             "branch_completed",
             run_id=run_id,
             branch_id=result.branch_id,
+            model=model,
             verified=result.verified,
             files_modified=result.files_modified,
             failure_reason=result.failure_reason,
@@ -666,7 +676,7 @@ class PatchSightAgent:
         t0 = time.perf_counter()
         run_id = f"run_{uuid.uuid4().hex[:12]}"
         provider = self.settings.resolve_provider(request.provider)
-        model = self.settings.resolve_model(provider, request.model)
+        primary_model = self.settings.resolve_model(provider, request.model)
 
         owns_client = self._injected_llm is None
         owns_sandbox = self._injected_sandbox is None
@@ -684,13 +694,14 @@ class PatchSightAgent:
         recorder = TrajectoryRecorder(
             run_id=run_id,
             provider=provider,
-            model=model,
+            model=primary_model,
             problem_statement=request.problem_statement,
         )
 
         branches: list[BranchResult] = []
         total_usage = TokenUsage()
-        any_hard_provider_error = False
+        escalated = False
+        last_branch_provider_err = False
         artifacts_dir = (
             Path(trace_output_path).parent / f"{run_id}_artifacts"
             if trace_output_path is not None
@@ -702,7 +713,7 @@ class PatchSightAgent:
             client = self._injected_llm or LLMClient(
                 settings=self.settings,
                 provider=provider,
-                model=model,
+                model=primary_model,
             )
             effective_backend = _resolve_sandbox_backend(
                 self.settings.sandbox_backend,
@@ -732,7 +743,8 @@ class PatchSightAgent:
                 "run_started",
                 run_id=run_id,
                 provider=provider,
-                model=model,
+                model=primary_model,
+                routing_strategy=request.routing_strategy,
                 enable_branching=request.enable_branching,
                 sandbox_backend=sandbox.name,
             )
@@ -767,59 +779,133 @@ class PatchSightAgent:
                             exc,
                         )
 
-            # Branch 1: minimal surgical fix
-            b1_path = branch_mgr.create_branch("branch-1")
-            b1_result, b1_messages, b1_provider_err = await self._run_branch(
-                run_id=run_id,
-                branch_id="branch-1",
-                strategy="minimal_surgical",
-                branch_path=b1_path,
-                request=request,
-                client=client,
-                sandbox=sandbox,
-                tavily=tavily,
-                model=model,
-                provider=provider,
-                initial_before=initial_before,
-                prior_attempt_summary=None,
-                run_usage_so_far=total_usage,
-                artifacts_dir=artifacts_dir,
-            )
-            branches.append(b1_result)
-            total_usage = total_usage + b1_result.total_usage
-            recorder.record_branch(b1_result, b1_messages)
-            any_hard_provider_error = any_hard_provider_error or b1_provider_err
-
-            # Adaptive Rollback + Branching (B=2)
-            should_branch_2 = (
-                not b1_result.verified
-                and request.enable_branching
-                and self.settings.max_branches >= 2
-                and not b1_provider_err
-                and self._budget_exceeded(total_usage) is None
-            )
-            if should_branch_2:
-                b2_path = branch_mgr.create_branch("branch-2")
-                b2_result, b2_messages, b2_provider_err = await self._run_branch(
+            async def _execute_branch(
+                branch_id: str,
+                strategy: str,
+                branch_model: str,
+                prior_summary: str | None = None,
+            ) -> tuple[BranchResult, bool]:
+                nonlocal total_usage, last_branch_provider_err
+                b_path = branch_mgr.create_branch(branch_id)
+                b_res, b_msgs, b_err = await self._run_branch(
                     run_id=run_id,
-                    branch_id="branch-2",
-                    strategy="alternative_root_cause",
-                    branch_path=b2_path,
+                    branch_id=branch_id,
+                    strategy=strategy,
+                    branch_path=b_path,
                     request=request,
                     client=client,
                     sandbox=sandbox,
                     tavily=tavily,
-                    model=model,
+                    model=branch_model,
                     provider=provider,
                     initial_before=initial_before,
-                    prior_attempt_summary=_summarize_failed_branch(b1_result),
+                    prior_attempt_summary=prior_summary,
                     run_usage_so_far=total_usage,
                     artifacts_dir=artifacts_dir,
                 )
-                branches.append(b2_result)
-                total_usage = total_usage + b2_result.total_usage
-                recorder.record_branch(b2_result, b2_messages)
-                any_hard_provider_error = any_hard_provider_error or b2_provider_err
+                branches.append(b_res)
+                total_usage = total_usage + b_res.total_usage
+                recorder.record_branch(b_res, b_msgs)
+                last_branch_provider_err = b_err
+                return b_res, b_err
+
+            if request.routing_strategy == "single":
+                b1_result, b1_provider_err = await _execute_branch(
+                    "branch-1",
+                    "minimal_surgical",
+                    primary_model,
+                )
+                if (
+                    not b1_result.verified
+                    and request.enable_branching
+                    and self.settings.max_branches >= 2
+                    and not b1_provider_err
+                    and self._budget_exceeded(total_usage) is None
+                ):
+                    await _execute_branch(
+                        "branch-2",
+                        "alternative_root_cause",
+                        primary_model,
+                        prior_summary=_summarize_failed_branch(b1_result),
+                    )
+            else:
+                fast_model = (
+                    self.settings.nebius_fast_model
+                    if provider == "nebius"
+                    else primary_model
+                )
+                escalation_model = (
+                    request.model
+                    if (request.model and request.model != fast_model)
+                    else (
+                        self.settings.nebius_primary_model
+                        if provider == "nebius"
+                        else primary_model
+                    )
+                )
+
+                if _is_visual_request(request) or fast_model == escalation_model:
+                    b1_result, b1_provider_err = await _execute_branch(
+                        "branch-1",
+                        "minimal_surgical",
+                        escalation_model,
+                    )
+                    if (
+                        not b1_result.verified
+                        and request.enable_branching
+                        and self.settings.max_branches >= 2
+                        and not b1_provider_err
+                        and self._budget_exceeded(total_usage) is None
+                    ):
+                        await _execute_branch(
+                            "branch-2",
+                            "alternative_root_cause",
+                            escalation_model,
+                            prior_summary=_summarize_failed_branch(b1_result),
+                        )
+                else:
+                    # Tier 1 fast pass on fast_model
+                    b1_result, b1_provider_err = await _execute_branch(
+                        "branch-1",
+                        "minimal_surgical",
+                        fast_model,
+                    )
+                    is_auth_err = b1_provider_err and any(
+                        code in (b1_result.failure_reason or "")
+                        for code in ("HTTP 401", "HTTP 403", "Missing API key")
+                    )
+                    if (
+                        not b1_result.verified
+                        and not is_auth_err
+                        and self._budget_exceeded(total_usage) is None
+                    ):
+                        escalated = True
+                        await self._emit(
+                            "routing_escalated",
+                            run_id=run_id,
+                            from_model=fast_model,
+                            to_model=escalation_model,
+                            reason=b1_result.failure_reason,
+                        )
+                        b2_result, b2_provider_err = await _execute_branch(
+                            "branch-2",
+                            "minimal_surgical",
+                            escalation_model,
+                            prior_summary=_summarize_failed_branch(b1_result),
+                        )
+                        if (
+                            not b2_result.verified
+                            and request.enable_branching
+                            and self.settings.max_branches >= 2
+                            and not b2_provider_err
+                            and self._budget_exceeded(total_usage) is None
+                        ):
+                            await _execute_branch(
+                                "branch-3",
+                                "alternative_root_cause",
+                                escalation_model,
+                                prior_summary=_summarize_failed_branch(b2_result),
+                            )
 
             winner = next((b for b in branches if b.verified), None)
             if apply_winner and winner is not None and winner.patch_diff.strip():
@@ -859,6 +945,27 @@ class PatchSightAgent:
 
         total_duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
+        models_used: list[str] = []
+        seen_models: set[str] = set()
+        for b in branches:
+            candidates = [b.model, *(t.model for t in b.turns)]
+            if b.visual_verification is not None and b.visual_verification.model_used:
+                candidates.append(b.visual_verification.model_used)
+            for candidate in candidates:
+                cleaned = (candidate or "").strip()
+                if cleaned and cleaned not in seen_models:
+                    seen_models.add(cleaned)
+                    models_used.append(cleaned)
+
+        if request.routing_strategy == "single":
+            report_model = primary_model
+        elif len(models_used) > 1:
+            report_model = " -> ".join(models_used)
+        elif models_used:
+            report_model = models_used[0]
+        else:
+            report_model = primary_model
+
         if winner is not None:
             status = "verified"
             verified = True
@@ -866,7 +973,7 @@ class PatchSightAgent:
             patch_diff = winner.patch_diff
             summary = f"Verified fix produced by {winner.branch_id} ({winner.strategy})."
             failure_taxonomy = None
-        elif any_hard_provider_error:
+        elif last_branch_provider_err:
             status = "error"
             verified = False
             winning_branch_id = None
@@ -901,7 +1008,10 @@ class PatchSightAgent:
             total_usage=total_usage,
             total_duration_ms=total_duration_ms,
             provider=provider,
-            model=model,
+            model=report_model,
+            routing_strategy=request.routing_strategy,
+            escalated=escalated,
+            models_used=models_used,
             failure_taxonomy=failure_taxonomy,
         )
         await self._emit(
