@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 
+def _round_half_up(value: float) -> int:
+    """Round a positive float to nearest int, .5 rounds up (half-up)."""
+    return int(value + 0.5)
+
+
 def calculate_invoice_totals(
     subtotal_cents: int,
     discount_percent: float = 0.0,
@@ -25,10 +30,9 @@ def calculate_invoice_totals(
     if tax_rate < 0.0:
         raise ValueError("tax_rate must be non-negative")
 
-    # BUG: truncating float arithmetic drops fractional cents on discount and tax.
-    discount_cents = int(subtotal_cents * (discount_percent / 100.0))
+    discount_cents = _round_half_up(subtotal_cents * (discount_percent / 100.0))
     taxable_cents = subtotal_cents - discount_cents
-    tax_cents = int(taxable_cents * tax_rate)
+    tax_cents = _round_half_up(taxable_cents * tax_rate)
     total_cents = taxable_cents + tax_cents
 
     return {

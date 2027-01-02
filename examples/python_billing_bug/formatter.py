@@ -5,6 +5,11 @@ from __future__ import annotations
 from pricing import calculate_invoice_totals
 
 
+def _round_half_up(value: float) -> int:
+    """Round a positive float to nearest int, .5 rounds up (half-up)."""
+    return int(value + 0.5)
+
+
 def format_cents(cents: int) -> str:
     """Format integer cents as a USD string like ``$19.99``."""
     sign = "-" if cents < 0 else ""
@@ -24,9 +29,9 @@ def format_invoice_summary(
         tax_rate=tax_rate,
     )
 
-    # BUG: re-computing tax dollars via truncated float loses fractional cents again.
-    tax_dollars = int((totals["subtotal_cents"] - totals["discount_cents"]) * tax_rate) / 100.0
-    tax_cents = int(tax_dollars * 100)
+    # Re-compute tax using half-up rounding to preserve fractional cents.
+    tax_dollars = _round_half_up((totals["subtotal_cents"] - totals["discount_cents"]) * tax_rate) / 100.0
+    tax_cents = _round_half_up(tax_dollars * 100)
     total_cents = totals["subtotal_cents"] - totals["discount_cents"] + tax_cents
 
     return {
